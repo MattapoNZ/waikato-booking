@@ -630,7 +630,7 @@ const SVC = id => services.find(s => s.id === id) || { id, name: id, price: 0 };
 const xPrice = x => typeof x === 'string' ? SVC(x).price : Math.round(x.q * x.p * 100) / 100;
 const xName = x => typeof x === 'string' ? SVC(x).name : `${x.n} (${+x.q} × ${money(x.p)})`;
 // what the booking itself is for: a blank walk-in sale has no main item, only the lines added at checkout
-const mainName = b => b.details?.install ? SVC(b.service_id).name + ' + first month' : b.details?.blank ? 'Walk-in sale' : b.details?.temporary ? 'Temporary removal' : SVC(b.service_id).name;
+const mainName = b => b.details?.no_item ? 'No item' : b.details?.install ? SVC(b.service_id).name + ' + first month' : b.details?.blank ? 'Walk-in sale' : b.details?.temporary ? 'Temporary removal' : SVC(b.service_id).name;
 const lsGet = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 // DB row -> engine customer shape
@@ -1207,8 +1207,8 @@ function renderSide() {
     ${fl && b.approved_at ? `<div class="alert" style="background:var(--warn-soft);color:var(--ink)">Approved. The time is still approximate and locks in on the morning of the session.</div>
       <div class="grid2"><button class="btn" id="lockRem">Lock time now</button><button class="btn ghost" data-st="cancelled">Decline</button></div>` : ''}
     ${!fl && b.status === 'pencilled' ? `${b.kind === 'service' ? '<div class="alert" style="background:var(--warn-soft);color:var(--ink)">Late request, made after online bookings closed. The customer has been told not to come until you confirm. They get an email either way.</div>' : ''}${b.kind === 'service' ? confirmTimePick(b, sRow) : ''}<div class="grid2"><button class="btn brand" ${b.kind === 'service' ? 'id="cfGo"' : 'data-st="confirmed"'}>${b.kind === 'removal' ? 'Accept removal' : 'Confirm request'}</button><button class="btn ghost" data-st="cancelled">Decline</button></div>` : ''}
-    <div style="margin-top:10px">${b.details?.blank && !b.price_cents ? '' : `<div class="co-line"><span>${esc(mainName(b))}${b.details?.price_note ? `<br><span class="empty">Changed from ${money((b.details.orig_price_cents ?? 0) / 100)} — ${esc(b.details.price_note)}</span>` : ''}</span>
-        <span class="t">${money(b.price_cents/100)}${paid ? '' : ' <button class="chip" id="chgPrice" style="padding:0 8px">Edit price</button>'}</span></div><div id="priceBox"></div>`}
+    <div style="margin-top:10px">${b.details?.blank && !b.price_cents ? '' : `<div class="co-line"><span>${esc(mainName(b))}${b.details?.price_note ? `<br><span class="empty">${b.details.item_from ? `Was ${esc(b.details.item_from)}${b.details.orig_price_cents != null ? ` (${money(b.details.orig_price_cents / 100)})` : ''}` : `Changed from ${money((b.details.orig_price_cents ?? 0) / 100)}`} — ${esc(b.details.price_note)}</span>` : ''}</span>
+        <span class="t">${money(b.price_cents/100)}${paid ? '' : ' <button class="chip" id="chgPrice" style="padding:0 8px">Edit price</button>'}</span></div><div id="priceBox"></div>`}${paid || b.kind !== 'service' || b.details?.install || b.details?.temporary || b.details?.blank ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="chip" id="chgItem">Change item</button><button class="chip" id="rmItem">Remove item</button></div><div id="itemBox"></div>`}
       ${S.extras.map((x, i) => `<div class="co-line"><span>${esc(xName(x))}${paid ? '' : ` <button class="chip" data-rx="${i}" title="Remove" style="padding:0 7px">×</button>`}</span><span class="t">${money(xPrice(x))}</span></div>`).join('')}
       ${paid && b.details?.credit_used_cents ? `<div class="co-line credit"><span>Account credit used</span><span class="t">−${money(b.details.credit_used_cents / 100)}</span></div>` : ''}
       ${paid ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="chip" data-x="vr">+ Violation reset $100</button><button class="chip" data-x="vr-disc">+ Mech/battery $60</button><button class="chip" data-x="mouthpiece">+ Mouthpieces $25</button>${S.extras.length?'<button class="chip" id="clrX">Clear</button>':''}</div>
@@ -1246,6 +1246,21 @@ function renderSide() {
   const backToRun = async () => { await loadBookings(true); renderRun(); };
   const ucr = $('useCr'); if (ucr) ucr.onchange = () => { S.useCredit = ucr.checked; renderSide(); };
   const cro = $('crOpen'); if (cro) cro.onclick = () => { cro.remove(); creditPanel($('crBox'), b.customer_id, () => renderSide()); };
+  const ci = $('chgItem'); if (ci) ci.onclick = () => {
+    const opts = services.filter(s => ['service', 'violation', 'fee', 'damage'].includes(s.group) && s.id !== 'labour');
+    $('itemBox').innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center">
+      <select id="ciSvc" style="flex:1 1 180px" aria-label="New item">${opts.map(s => `<option value="${esc(s.id)}"${s.id === b.service_id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+      $<input id="ciPrice" type="number" inputmode="decimal" step="0.01" min="0" value="${(b.price_cents / 100).toFixed(2)}" style="width:90px" aria-label="Price for the new item">
+      <input id="ciWhy" placeholder="Reason, e.g. violation reset, not a service" style="flex:1 1 180px"><button class="btn brand" id="ciSave">Save item</button><button class="chip" id="ciCancel">✕</button></div>`;
+    $('ciCancel').onclick = () => renderSide();
+    $('ciSave').onclick = () => changeItem(b, $('ciSvc').value, parseFloat($('ciPrice').value), $('ciWhy').value.trim());
+  };
+  const ri = $('rmItem'); if (ri) ri.onclick = () => {
+    $('itemBox').innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center">
+      <input id="riWhy" placeholder="Reason, e.g. booked as service, actually a violation" style="flex:1 1 180px"><button class="btn ghost" id="riSave">Remove item</button><button class="chip" id="riCancel">✕</button></div>`;
+    $('riCancel').onclick = () => renderSide();
+    $('riSave').onclick = () => removeItem(b, $('riWhy').value.trim());
+  };
   const cp = $('chgPrice'); if (cp) cp.onclick = () => {
     $('priceBox').innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center">
       $<input id="npPrice" type="number" inputmode="decimal" step="0.01" min="0" value="${(b.price_cents / 100).toFixed(2)}" style="width:90px" aria-label="New price">
@@ -1477,6 +1492,32 @@ async function changePrice(b, price, why) {
   if (error) return toast(errMsg(error), true);
   toast('Price changed to ' + money(price)); await loadBookings(true); renderRun();
 }
+
+// Swap the booked item (e.g. service → violation reset) and keep the appointment. Records what it was and why.
+async function changeItem(b, svcId, price, why) {
+  if (!SVC(svcId)) return toast('Choose the item', true);
+  if (!(price >= 0)) return toast('Enter a price of $0 or more', true);
+  if (!why) return toast('Add a short reason', true);
+  const d = { ...(b.details || {}) };
+  if (!d.item_from && !d.no_item) d.item_from = SVC(b.service_id).name;
+  if (d.orig_price_cents == null) d.orig_price_cents = b.price_cents;
+  delete d.no_item; d.price_note = why;
+  const { error } = await db.from('bookings').update({ service_id: svcId, price_cents: Math.round(price * 100), details: d }).eq('id', b.id);
+  if (error) return toast(errMsg(error), true);
+  toast('Item changed to ' + SVC(svcId).name); await loadBookings(true); renderRun();
+}
+
+// Remove the booked item but keep the appointment (no charge). The reason is required.
+async function removeItem(b, why) {
+  if (!why) return toast('Add a short reason', true);
+  const d = { ...(b.details || {}) };
+  if (!d.item_from) d.item_from = SVC(b.service_id).name;
+  if (d.orig_price_cents == null) d.orig_price_cents = b.price_cents;
+  d.no_item = true; d.price_note = why;
+  const { error } = await db.from('bookings').update({ service_id: 'labour', price_cents: 0, details: d }).eq('id', b.id);
+  if (error) return toast(errMsg(error), true);
+  toast('Item removed. The appointment is kept'); await loadBookings(true); renderRun();
+}
 async function takePayment(b, method, total, creditUse = 0) {
   if (total < 0) return toast('Total is below $0 — reduce the discount', true);
   document.querySelectorAll('[data-pay]').forEach(x => x.disabled = true);
@@ -1503,7 +1544,7 @@ async function renderAddBooking(locId, walkin = false, install = false, preCust 
   const el = $('side');
   el.innerHTML = `<h2>${install ? 'Install after the session' : walkin ? (S.date < nzToday() ? 'Sale on an earlier day' : 'Walk-in sale') : 'Add booking'} · ${esc(LOC(locId))}</h2><div class="empty">${longDate(S.date)}${walkin ? (S.date < nzToday() ? ' · payment and GST receipt are dated this day' : ' · no booking needed, goes straight to checkout') : ''}</div>
     <input id="abQ" placeholder="Search name or mobile" style="width:100%;margin-top:10px" autocomplete="off"><div class="list" id="abList"></div>
-    <button class="btn ghost" id="abNew" style="margin-top:8px">+ New customer</button><div id="abPick"></div>`;
+    <button class="btn brand" id="abContract" style="margin-top:8px">Upload client contract</button> <button class="btn brand" id="abLink" style="margin-top:8px">Send document by link</button> <button class="btn ghost" id="abNew" style="margin-top:8px">+ New customer</button><div id="abPick"></div>`;
   $('abNew').onclick = () => {
     $('abList').innerHTML = '';
     $('abPick').innerHTML = `<form class="form" id="ncf" style="margin-top:10px">
@@ -1519,6 +1560,132 @@ async function renderAddBooking(locId, walkin = false, install = false, preCust 
         install_date: $('n_inst').value || null, subsidised: $('n_sub').checked, theft_protection: $('n_tp').checked, notes: `Added on run sheet ${nzToday()}` }).select().single();
       if (error) return toast(errMsg(error), true);
       toast('Customer saved'); pick(data);
+    };
+  };
+  // One-step customer from a client agreement PDF: read the details, add the install date, create the customer,
+  // send the agreement to sign and send the training.
+  $('abContract').onclick = () => {
+    $('abList').innerHTML = '';
+    $('abPick').innerHTML = `<div class="form" style="margin-top:10px">
+      <label class="full">Client agreement (PDF)<input type="file" id="cn_file" accept="application/pdf,.pdf"></label>
+      <div class="full empty" id="cn_msg">Upload the client's agreement. Their details are read from it, then you add the install date and it sends the agreement and training.</div></div>`;
+    $('cn_file').onchange = async () => {
+      const f = $('cn_file').files[0]; if (!f) return;
+      if (f.size > 10 * 1024 * 1024) { $('cn_msg').textContent = 'That PDF is over 10 MB.'; return; }
+      $('cn_msg').textContent = 'Reading the agreement…';
+      try {
+        const v = parseContract(await readPdfText(f));
+        if (!v.first && !v.last) throw new Error('no client name found');
+        contractReview(f, v);
+      } catch (err) { $('cn_msg').textContent = 'Could not read that PDF (' + (err.message || err) + '). Use + New customer instead.'; }
+    };
+  };
+  async function readPdfText(file) {
+    if (!window.pdfjsLib) await new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+      s.onload = res; s.onerror = () => rej(new Error('the PDF reader did not load'));
+      document.head.appendChild(s);
+    });
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+    const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    let out = '';
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const { items } = await (await pdf.getPage(p)).getTextContent();
+      const rows = new Map();
+      items.forEach(it => { if (!it.str) return; const y = Math.round(it.transform[5]); if (!rows.has(y)) rows.set(y, []); rows.get(y).push(it); });
+      [...rows.keys()].sort((a, b) => b - a).forEach(y => {
+        let line = '', prev = null;
+        rows.get(y).sort((a, b) => a.transform[4] - b.transform[4]).forEach(it => {
+          if (prev) { const gap = it.transform[4] - (prev.transform[4] + prev.width); line += gap > 8 ? '  ' : gap > 1 ? ' ' : ''; }
+          line += it.str; prev = it;
+        });
+        out += line + '\n';
+      });
+    }
+    return out;
+  }
+  function parseContract(text) {
+    const get = label => { const m = text.match(new RegExp(label.replace(/[.()]/g, '\\$&') + '\\s*:[ \\t]*([^\\n]*)')); return m ? m[1].split(/\s{2,}/)[0].trim() : ''; };
+    const v = {
+      clientNo: get('Client no.'), first: get('Given name'), middle: get('Middle name'), last: get('Family name'),
+      dob: get('Date of birth'), licence: get('Licence No.'), email: get('Email'), phone: get('Phone'),
+      address: get('Address'), suburb: get('Suburb'), postcode: get('Postcode'),
+      fas: get('Financial Assistance Scheme (FAS)'), fasRef: get('FAS Reference No.'), length: get('Program length'),
+      theftProtection: /yes/i.test(get('Theft Protection Plan')),
+      vtype: get('Vehicle Type'), make: get('Vehicle make'), model: get('Vehicle model'), year: get('Vehicle year'),
+      rego: get('Vehicle registration'), vin: get('VIN'), ignition: get('Ignition Type'), install: get('Installation Type'),
+    };
+    v.phone = v.phone.replace(/[^\d+]/g, '');
+    v.notes = ['Added from client agreement ' + nzToday(),
+      v.clientNo && 'Client no. ' + v.clientNo, v.dob && 'DOB ' + v.dob, v.licence && 'Licence ' + v.licence,
+      v.middle && 'Middle name ' + v.middle, v.address && 'Address: ' + [v.address, v.suburb, v.postcode].filter(Boolean).join(', '),
+      (v.make || v.model || v.year) && 'Vehicle: ' + [v.make, v.model, v.year].filter(Boolean).join(' ') + (v.vtype ? ' (' + v.vtype + ')' : ''),
+      v.vin && 'VIN ' + v.vin, v.ignition && 'Ignition ' + v.ignition, v.install && 'Installation ' + v.install,
+      v.fas && 'FAS ' + v.fas + (v.fasRef ? ' ref ' + v.fasRef : ''), v.length && 'Programme ' + v.length].filter(Boolean).join('\n');
+    return v;
+  }
+  function contractReview(f, v) {
+    $('abPick').innerHTML = `<form class="form" id="cnf" style="margin-top:10px">
+      <div class="full empty">Read from the agreement${v.clientNo ? ' (client no. ' + esc(v.clientNo) + ')' : ''}. Check it, then add the install date.</div>
+      <label>First name<input id="cn_first" required value="${esc(v.first)}"></label><label>Last name<input id="cn_last" value="${esc(v.last)}"></label>
+      <label>Mobile<input id="cn_mob" inputmode="tel" value="${esc(v.phone)}"></label><label>Email<input id="cn_em" value="${esc(v.email)}"></label>
+      <label>Vehicle (rego)<input id="cn_veh" value="${esc(v.rego)}" maxlength="40"></label><label>Install date<input id="cn_inst" type="date" required></label>
+      <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="cn_tp" ${v.theftProtection ? 'checked' : ''}> Theft protection</label>
+      <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="cn_sub"> Subsidised</label>
+      <div class="full empty" style="font-size:.85rem;white-space:pre-line">${esc(v.notes.split('\n').slice(1).join('\n'))}</div>
+      <div class="full"><button class="btn brand" id="cn_go">Create customer and send contract + training</button></div></form>`;
+    $('cnf').onsubmit = async e => {
+      e.preventDefault();
+      const btn = $('cn_go'); btn.disabled = true;
+      let m = $('cn_mob').value.replace(/[^\d+]/g, ''); if (m.startsWith('0')) m = '+64' + m.slice(1);
+      if (m) {
+        const { data: dup } = await db.from('customers').select('id,first_name,last_name').eq('mobile', m).limit(1);
+        if (dup && dup.length) { btn.disabled = false; return toast(`That mobile is already on file for ${fullName(dup[0])}. Find them by search instead.`, true); }
+      }
+      const { data, error } = await db.from('customers').insert({ first_name: $('cn_first').value.trim(), last_name: $('cn_last').value.trim() || null,
+        mobile: m || null, email: $('cn_em').value.trim() || null, vehicle: $('cn_veh').value.trim() || null, install_date: $('cn_inst').value,
+        subsidised: $('cn_sub').checked, theft_protection: $('cn_tp').checked, notes: v.notes }).select().single();
+      if (error) { btn.disabled = false; return toast(errMsg(error), true); }
+      const path = `${data.id}/${crypto.randomUUID()}.pdf`;
+      const up = await db.storage.from('sign-docs').upload(path, f, { contentType: 'application/pdf', upsert: false });
+      if (up.error) { toast('Customer saved, but the agreement did not upload: ' + errMsg(up.error), true); return pick(data); }
+      const ins = await db.from('sign_docs').insert({ customer_id: data.id, title: 'Client agreement', file_path: path });
+      if (ins.error) { await db.storage.from('sign-docs').remove([path]); toast('Customer saved, but the agreement did not send: ' + errMsg(ins.error), true); return pick(data); }
+      const tr = await db.rpc('training_send', { p_customer: data.id });
+      if (tr.error) toast('Customer saved and agreement sent. Training did not send: ' + errMsg(tr.error), true);
+      else toast('Customer saved. Agreement and training sent' + (tr.data === 'none' ? ' (no email or mobile, so tell them)' : ''));
+      pick(data);
+    };
+  }
+  // A document for someone who is not a customer (e.g. an unauthorised removal form, a workshop tech's paperwork).
+  // They get a link by email from the booking system; the signed PDF goes to them and to the return address.
+  $('abLink').onclick = () => {
+    $('abList').innerHTML = '';
+    $('abPick').innerHTML = `<form class="form" id="lkf" style="margin-top:10px">
+      <label class="full">Document to sign (PDF)<input type="file" id="lk_file" accept="application/pdf,.pdf" required></label>
+      <label>Name of document<input id="lk_title" required maxlength="80" placeholder="e.g. Unauthorised removal form"></label>
+      <label>Their name<input id="lk_name" required maxlength="80"></label>
+      <label class="full">Their email (the link is sent here)<input id="lk_em" type="email" required></label>
+      <div class="full empty" style="font-size:.85rem">The link is sent from the booking system. Replies and the signed copy go to matthew.barker.contractor@draeger.com, and they get the signed copy too.</div>
+      <div class="full"><button class="btn brand" id="lk_go">Send link to sign</button></div></form>`;
+    $('lk_file').onchange = () => {
+      const f = $('lk_file').files[0];
+      if (f && !$('lk_title').value.trim()) $('lk_title').value = f.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').slice(0, 80);
+    };
+    $('lkf').onsubmit = async e => {
+      e.preventDefault();
+      const f = $('lk_file').files[0], title = $('lk_title').value.trim(), name = $('lk_name').value.trim(), em = $('lk_em').value.trim().toLowerCase();
+      if (!f || (f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name))) return toast('Choose a PDF', true);
+      if (f.size > 10 * 1024 * 1024) return toast('That PDF is over 10 MB', true);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return toast('That email does not look right', true);
+      const btn = $('lk_go'); btn.disabled = true;
+      const path = `link/${crypto.randomUUID()}.pdf`;
+      const up = await db.storage.from('sign-docs').upload(path, f, { contentType: 'application/pdf', upsert: false });
+      if (up.error) { btn.disabled = false; return toast(errMsg(up.error), true); }
+      const { error } = await db.from('link_sign_docs').insert({ title, signer_name: name, signer_email: em, file_path: path });
+      if (error) { await db.storage.from('sign-docs').remove([path]); btn.disabled = false; return toast(errMsg(error), true); }
+      $('abPick').innerHTML = ''; toast('Link sent to ' + em);
     };
   };
   const search = async () => {
@@ -1849,7 +2016,7 @@ async function signDocsPanel(box, c) {
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center">
       <input type="file" class="sdFile" accept="application/pdf,.pdf" style="flex:1 1 180px" aria-label="PDF to sign">
       <input class="sdTitle" placeholder="Name, e.g. Client agreement" style="flex:1 1 140px" maxlength="80" aria-label="Document name">
-      <button class="btn ghost sdGo">Send to sign</button></div>
+      <button class="btn brand sdGo">Send to sign</button></div>
     <label style="display:flex;gap:6px;align-items:center;font-size:.85rem;margin-top:4px"><input type="checkbox" class="sdMine" style="width:auto"> This is for my own installer signature (I sign it myself; saved for the Installer Signature line on future documents)</label>
     <div class="empty" style="font-size:.8rem;margin-top:2px">${c.email ? 'They get an email' : c.mobile ? 'They get a text' : 'They have no email or mobile, so tell them'} to open the app. Their signature goes on the Participant Signature line on page 1. The signed PDF is emailed to you${c.email ? ' and them' : ''}, and a copy is kept here and in their app (Me tab).</div>`;
   const file = box.querySelector('.sdFile'), title = box.querySelector('.sdTitle');
@@ -2099,7 +2266,7 @@ function editCustomer(c, target = 'cside', after = renderCustomers) {
     <h2>${esc(fullName(c))}</h2><div class="empty">${esc(c.mobile || '')} · ${esc(c.email || '')}</div>
     <div class="empty">Pays now: <b>${m ? esc(m.name) + ' ' + money(m.price) : '—'}</b></div>
     <div class="empty">Training form: <b>${c.training_ack?.signed_at ? '<span style="color:var(--ok, #2e7d32)">signed ' + new Date(c.training_ack.signed_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', timeZone: 'Pacific/Auckland' }) + '</span>' : 'not signed'}</b> · checklist: <b>${c.training_ack?.completed_at ? 'all ticked ' + new Date(c.training_ack.completed_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', timeZone: 'Pacific/Auckland' }) : (c.training_ack?.items || []).length ? (c.training_ack.items.length + ' of 21 ticked') : 'not started'}</b></div>
-    ${c.training_ack?.signed_at ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><button class="btn ghost" id="trSend">${c.training_requested_at ? 'Send training again' : 'Send training to do and sign'}</button>
+    ${c.training_ack?.signed_at ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><button class="btn brand" id="trSend">${c.training_requested_at ? 'Send training again' : 'Send training to do and sign'}</button>
       ${c.training_requested_at ? `<span class="empty">Sent ${new Date(c.training_requested_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', timeZone: 'Pacific/Auckland' })}, not signed yet</span><button class="chip" id="trUnsend">Stop asking</button>` : '<span class="empty">Video, checklist and signature. They are only asked once you send it.</span>'}</div>`}
     <div style="margin-top:8px;display:flex;gap:6px"><button class="btn" id="nsOpen" style="flex:1">+ New sale</button><button class="btn ghost" id="actOpen" style="flex:2">Activity — sign-ins, devices, changes and messages</button></div>
     <div id="nsBox"></div>
