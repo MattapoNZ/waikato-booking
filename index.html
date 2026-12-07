@@ -71,6 +71,18 @@ input,select,textarea{font:inherit;color:var(--ink);background:var(--panel);bord
 .loc-cambridge{--lc:#2e8540}.loc-hamilton{--lc:#1f6f8b}.loc-morrinsville{--lc:#c26a00}.loc-kopu{--lc:#7b4fbf}.loc-mobile{--lc:#c0392b}
 @media (prefers-color-scheme:dark){.loc-cambridge{--lc:#5cc276}.loc-hamilton{--lc:#5fb3d0}.loc-morrinsville{--lc:#f0a33a}.loc-kopu{--lc:#b08ce8}.loc-mobile{--lc:#ef7d70}}
 .session{margin-top:14px}
+/* clearer boxes: each session is a bordered card with its own tint, buttons have firm edges */
+.session{background:color-mix(in srgb,var(--lc,var(--brand)) 12%,var(--panel));border:2px solid var(--lc,var(--line));border-left:8px solid var(--lc,var(--brand));border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.session .s-head h3{font-size:1.25rem}
+.session tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--lc,var(--brand)) 6%,transparent)}
+tr.free td{border-bottom:1px dashed var(--line)}
+.btn{box-shadow:0 1px 2px rgba(0,0,0,.3);border:2px solid transparent}
+.btn.ghost{border:2px solid var(--ink);color:var(--ink);background:var(--panel)}
+.btn.brand{border-color:var(--brand)}
+.chip{border:2px solid var(--muted)}
+/* fields look like fields: lighter tinted fill and a firm outline */
+input,select,textarea{background:color-mix(in srgb,var(--brand) 9%,var(--panel));border:2px solid var(--muted)}
+input[type=checkbox],input[type=radio]{background:var(--panel);width:18px;height:18px}
 .s-head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between}
 .meter{height:6px;background:var(--bg);border-radius:3px;overflow:hidden;margin:8px 0}
 .meter i{display:block;height:100%;background:var(--brand)}
@@ -144,6 +156,12 @@ function hm(str) {
   const [h, m] = str.split(':').map(Number);
   return h * 60 + m;
 }
+// current New Zealand time in minutes from midnight, for the "now" marker in the header
+function nowMins() {
+  const p = new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+  return (+p.find(x => x.type === 'hour').value) * 60 + (+p.find(x => x.type === 'minute').value);
+}
+setInterval(() => { const el = document.getElementById('nowClock'); if (el) el.textContent = 'now ' + fmtTime(nowMins()); }, 30000);
 function fmtTime(min) {
   const h = Math.floor(min / 60), m = min % 60;
   const ap = h >= 12 ? 'pm' : 'am';
@@ -817,7 +835,7 @@ const IC = { run: svgI('<rect x="3" y="5" width="18" height="16" rx="2"/><path d
   out: svgI('<path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 16l4-4-4-4M14 12H4"/>'),
   day: svgI('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/>') };
 function render() {
-  $('app').innerHTML = `<header class="top"><h1>Run sheet</h1>
+  $('app').innerHTML = `<header class="top"><h1>Run sheet <span id="nowClock" class="t" style="font-size:.9rem;color:var(--accent)">now ${fmtTime(nowMins())}</span></h1>
       <span class="tools"><button class="chip" id="refresh">${IC.refresh}Refresh</button><button class="chip" id="logout">${IC.out}Log out</button></span>
       <nav class="tabs"><button class="chip" aria-pressed="${S.view==='run'}" data-v="run">${IC.run}Sessions</button>
         <button class="chip" aria-pressed="${S.view==='cust'}" data-v="cust">${IC.cust}Customers${S.todo ? `<span class="n">${S.todo}</span>` : ''}</button>
