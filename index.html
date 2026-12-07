@@ -1845,6 +1845,23 @@ async function renderSchedule() {
   };
 }
 
+// Possible duplicates: customers sharing an email address, or the same mobile (last 8 digits).
+// Returns Map of customer id -> Set of the other customer ids they look like.
+async function duplicateGroups() {
+  const out = new Map();
+  const r = await db.from('customers').select('id,mobile,email').limit(5000);
+  if (r.error || !r.data) return out;
+  const keys = c => {
+    const m = String(c.mobile || '').replace(/\D/g, ''), e = String(c.email || '').trim().toLowerCase(), k = [];
+    if (m.length >= 8) k.push('m:' + m.slice(-8));
+    if (e) k.push('e:' + e);
+    return k;
+  };
+  const byKey = new Map();
+  r.data.forEach(c => keys(c).forEach(k => { if (!byKey.has(k)) byKey.set(k, new Set()); byKey.get(k).add(c.id); }));
+  byKey.forEach(ids => { if (ids.size < 2) return; ids.forEach(id => { if (!out.has(id)) out.set(id, new Set()); ids.forEach(o => o !== id && out.get(id).add(o)); }); });
+  return out;
+}
 async function renderCustomers() {
   const F = [['all', 'All'], ['attention', 'Needs a look'], ['quiet', 'No booking in 5 weeks'], ['enq', 'New enquiries' + (S.enqCount ? ' (' + S.enqCount + ')' : '')], ['callout', 'Call-outs' + (S.coCount ? ' (' + S.coCount + ')' : '')]];
   $('body').innerHTML = `<div class="layout"><div class="panel"><input id="cq" placeholder="Search name, mobile, email or rego" style="width:100%" value="${esc(S.custQ)}" autocomplete="off">
@@ -1860,6 +1877,12 @@ async function renderCustomers() {
     if (q.length >= 2) req = req.or(await custSearchOr(q, true));
     if (S.custFilter === 'attention') { const ids = S.priceReqs.map(r => r.customer_id); req = req.or('self_registered.eq.true' + (ids.length ? `,id.in.(${ids.join(',')})` : '')); }
     let { data, error } = await req; if (error) return toast(errMsg(error), true);
+    if (S.custFilter === 'attention') {
+      // customers that look like a double-up of someone else (same email, or same mobile)
+      S.dupNames = await duplicateGroups();
+      const extra = [...S.dupNames.keys()].filter(id => !data.some(c => c.id === id));
+      if (extra.length) { const r2 = await db.from('customers').select('*').in('id', extra); if (!r2.error) data = [...data, ...r2.data]; }
+    }
     if (S.custFilter === 'quiet') {
       const r = await db.from('bookings').select('customer_id').gte('session_date', addDays(nzToday(), -35)).neq('status', 'cancelled').limit(5000);
       if (r.error) return toast(errMsg(r.error), true);
@@ -1867,7 +1890,7 @@ async function renderCustomers() {
     }
     S.customers = data;
     $('ccount').textContent = S.custFilter === 'all' ? '' : data.length + ' customer' + (data.length === 1 ? '' : 's') + (S.custFilter === 'quiet' ? ' with nothing booked in the last 5 weeks or coming up' : ' with a price request or a new app sign-up to check');
-    $('clist').innerHTML = data.map(c => { const d = customerDates(eng(c), nzToday()); return `<div class="item" data-c="${c.id}"><span><b>${esc(fullName(c))}</b>${PR(c.id) ? ' <span class="pill p-pencilled">Price request</span>' : ''}${c.self_registered ? ' <span class="pill p-pencilled">New sign-up</span>' : ''}<br><span class="empty">${esc(c.mobile||'no mobile')}${c.vehicle ? ' · ' + esc(c.vehicle) : ''}</span></span>
+    $('clist').innerHTML = data.map(c => { const d = customerDates(eng(c), nzToday()); return `<div class="item" data-c="${c.id}"><span><b>${esc(fullName(c))}</b>${PR(c.id) ? ' <span class="pill p-pencilled">Price request</span>' : ''}${c.self_registered ? ' <span class="pill p-pencilled">New sign-up</span>' : ''}${S.dupNames && S.dupNames.has(c.id) ? ' <span class="pill p-cancelled" title="Same email or mobile as another customer. Open to join or dismiss.">Possible duplicate</span>' : ''}<br><span class="empty">${esc(c.mobile||'no mobile')}${c.vehicle ? ' · ' + esc(c.vehicle) : ''}</span></span>
       <span class="empty" style="text-align:right">Installed ${yDate(c.install_date)}<br>${c.subsidised ? (d.subsidyOverdue ? 'Subsidised · 15 mths passed' : 'Subsidised') : 'Full price'}${c.theft_protection?' · TP':''}</span></div>`; }).join('') || '<div class="empty">No customers found</div>';
     $('clist').querySelectorAll('[data-c]').forEach(it => it.onclick = () => { editCustomer(S.customers.find(c => c.id === it.dataset.c)); if (matchMedia('(max-width:960px)').matches) setTimeout(() => $('cside')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
   };
