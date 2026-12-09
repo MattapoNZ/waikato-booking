@@ -1291,14 +1291,19 @@ function renderSide() {
   const backToRun = async () => { await loadBookings(true); renderRun(); };
   const plo = $('plOpen'); if (plo) plo.onclick = () => {
     plo.remove();
-    $('plBox').innerHTML = `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap">$<input id="plAmt" type="number" inputmode="decimal" step="0.01" min="1" value="${total.toFixed(2)}" style="width:110px" aria-label="Amount to request"><button class="btn brand" id="plGo">Send</button><button class="chip" id="plNo">✕</button></div>
-      <div class="empty" style="margin-top:4px">They get a link to pay by card (2.5% card fee added online). It shows as paid here once they pay.</div>`;
+    $('plBox').innerHTML = `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap">$<input id="plAmt" type="number" inputmode="decimal" step="0.01" min="1" value="${total.toFixed(2)}" style="width:110px" aria-label="Amount to request"></div>
+      <div style="margin-top:6px"><label class="label" for="plEm">Send to email</label><input id="plEm" type="email" autocapitalize="off" value="${esc(c.email || '')}"></div>
+      <div style="margin-top:6px"><label class="label" for="plMb">or text to mobile</label><input id="plMb" type="tel" inputmode="tel" value="${esc(c.mobile || '')}"></div>
+      <div class="empty" style="margin-top:4px">Change these if someone else is paying. Email is used if both are filled in. They get a link to pay by card (2.5% card fee added online). It shows as paid here once they pay.</div>
+      <div style="display:flex;gap:6px;margin-top:8px"><button class="btn brand" id="plGo" style="flex:1">Send pay link</button><button class="chip" id="plNo">✕</button></div>`;
     $('plNo').onclick = () => renderSide();
     $('plGo').onclick = async () => {
       const amt = parseFloat($('plAmt').value);
       if (!(amt > 0)) return toast('Enter an amount', true);
+      const em = $('plEm').value.trim(), mb = $('plMb').value.trim();
+      if (!em && !mb) return toast('Enter an email or mobile to send to', true);
       $('plGo').disabled = true;
-      const { data, error } = await db.rpc('send_bill', { p_customer: b.customer_id, p_booking: b.id, p_amount_cents: Math.round(amt * 100), p_description: mainName(b) + ', ' + longDate(b.session_date) });
+      const { data, error } = await db.rpc('send_bill_to', { p_customer: b.customer_id, p_booking: b.id, p_amount_cents: Math.round(amt * 100), p_description: mainName(b) + ', ' + longDate(b.session_date), p_email: em || null, p_mobile: mb || null });
       if (error) { $('plGo').disabled = false; return toast(errMsg(error), true); }
       toast('Pay link sent by ' + (data?.via === 'sms' ? 'text' : 'email'));
       backToRun();
