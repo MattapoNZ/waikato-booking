@@ -84,6 +84,13 @@ tr.free td{border-bottom:1px dashed var(--line)}
 input,select,textarea{background:color-mix(in srgb,var(--brand) 9%,var(--panel));border:2px solid var(--muted)}
 input[type=checkbox],input[type=radio]{background:var(--panel);width:18px;height:18px}
 .s-head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between}
+.slotbar{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
+.slot{font-size:.82rem;padding:4px 9px}
+.slot.booked{border-color:var(--brand);background:var(--brand-soft);color:var(--ink);font-weight:600}
+.slot.free{border-style:dashed;color:var(--muted)}
+.slot.blocked{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.slot.held{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+.slot.on{outline:3px solid var(--accent);outline-offset:1px}
 .meter{height:6px;background:var(--bg);border-radius:3px;overflow:hidden;margin:8px 0}
 .meter i{display:block;height:100%;background:var(--brand)}
 .tablewrap{overflow-x:auto}
@@ -866,6 +873,14 @@ function profileFlag0(c, b) {
   return c.alerts || '';
 }
 
+// Selecting a booking only updates the highlight and the side panel, so the page does not redraw.
+function selectRow(id) {
+  S.sel = id; S.extras = []; S.useCredit = false;
+  document.querySelectorAll('tr.row').forEach(r => r.classList.toggle('sel', r.dataset.b === id));
+  document.querySelectorAll('.slot[data-slot]').forEach(x => x.classList.toggle('on', x.dataset.slot === id));
+  showSide(); renderSide();
+}
+
 function renderRun() {
   const dates = [...new Set(S.sessions.map(s => s.session_date))];
   const realDay = S.sessions.filter(s => s.session_date === S.date);
@@ -909,6 +924,13 @@ function renderRun() {
        <span class="empty">${bs.filter(b => !isBlock(b)).length} of ${times.length} booked${bs.some(isBlock) ? ` · ${bs.filter(isBlock).length} blocked` : ''}${rs.length?` · ${rs.length} removal${rs.length>1?'s':''}`:''} · taken ${money(taken)}</span></div>
        ${(s.notes||[]).length?`<div class="alert" style="background:var(--warn-soft);color:var(--ink)">${esc(s.notes.join('; '))}</div>`:''}
        <div class="meter"><i style="width:${Math.round(bs.filter(b => !isBlock(b)).length/times.length*100)}%"></i></div>
+       <div class="slotbar">${times.map(t => {
+         const b = [...bs, ...ws].find(x => x.start_min === t);
+         if (b && isBlock(b)) return `<button class="chip slot blocked" data-slot="${b.id}">${fmtTime(t)} · blocked</button>`;
+         if (b) return `<button class="chip slot booked${b.id === S.sel ? ' on' : ''}" data-slot="${b.id}">${fmtTime(t)} · ${esc((fullName(b.customer || {})).split(' ')[0])}</button>`;
+         if (held(t)) return `<button class="chip slot held" disabled>${fmtTime(t)} · removal</button>`;
+         return `<button class="chip slot free" data-fslot="${s.location_id}|${t}">${fmtTime(t)} · free</button>`;
+       }).join('')}</div>
        <div class="tablewrap"><table><thead><tr><th>Time</th><th>Customer</th><th class="d-only">Installed</th><th class="d-only">Service</th><th class="d-only">Price</th><th>Status</th></tr></thead><tbody>
        ${(() => { const used = times.filter(t => bs.find(b => b.start_min === t) || held(t)), nFree = times.length - used.length, open = !!S.showFree[s.location_id];
          return (open ? times : used).map(t => row(t, bs.find(b => b.start_min === t))).join('')
@@ -944,7 +966,11 @@ function renderRun() {
     if (error) return toast(/duplicate|unique/i.test(errMsg(error)) ? 'That location already has an extra session this day' : errMsg(error), true);
     S.picked = S.date; toast(`${LOC(loc)} session added for ${longDate(S.date)}`); await loadSessions(); renderRun();
   };
-  document.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => { S.sel = tr.dataset.b; S.extras = []; S.useCredit = false; renderRun(); });
+  document.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => selectRow(tr.dataset.b));
+  document.querySelectorAll('.slot').forEach(x => x.onclick = () => {
+    if (x.dataset.slot) return selectRow(x.dataset.slot);
+    const [l, t] = x.dataset.fslot.split('|'); S.sel = null; renderSessionTools(l, +t); showSide();
+  });
   document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { renderAddBooking(b.dataset.add); showSide(); });
   document.querySelectorAll('[data-walk]').forEach(b => b.onclick = () => { renderAddBooking(b.dataset.walk, true); showSide(); });
   document.querySelectorAll('[data-msg]').forEach(b => b.onclick = () => { renderMessage(b.dataset.msg); showSide(); });
@@ -1232,7 +1258,7 @@ function renderSide() {
       ${paid ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="chip" data-x="vr">+ Violation reset $100</button><button class="chip" data-x="vr-disc">+ Mech/battery $60</button><button class="chip" data-x="mouthpiece">+ Mouthpieces $25</button>${S.extras.length?'<button class="chip" id="clrX">Clear</button>':''}</div>
       <div style="display:flex;gap:6px;margin-top:6px"><select id="moreFee" style="flex:1"><option value="">More Dräger charges…</option>
         <optgroup label="Services">${services.filter(x=>['service','violation','removal','install','changeover'].includes(x.group)).map(x=>`<option value="${x.id}">${esc(x.name)} — ${money(x.price)}</option>`).join('')}</optgroup>
-        <optgroup label="Fees">${services.filter(x=>x.group==='fee').map(x=>`<option value="${x.id}">${esc(x.name)} — ${money(x.price)}</option>`).join('')}</optgroup>
+        <optgroup label="Fees">${services.filter(x=>['fee','data'].includes(x.group)).map(x=>`<option value="${x.id}">${esc(x.name)} — ${money(x.price)}</option>`).join('')}</optgroup>
         <optgroup label="Damage">${services.filter(x=>x.group==='damage').map(x=>`<option value="${x.id}">${esc(x.name)} — ${money(x.price)}</option>`).join('')}</optgroup></select><button class="btn ghost" id="addFee">Add</button></div>
       <div style="display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap"><b style="min-width:70px">Call-out</b>
         <input id="coKm" type="number" inputmode="decimal" step="any" min="0" placeholder="km" style="width:80px"> km ×
@@ -1254,7 +1280,8 @@ function renderSide() {
       <div id="rcBox" style="margin-top:8px"></div>
       <div id="undoBox" style="margin-top:8px"><button class="btn ghost" id="undoPay" style="width:100%">Cancel sale and redo</button></div>`
       : creditUse > 0 && total === 0 ? `<div style="margin-top:12px"><button class="btn" data-pay="on_account" style="width:100%">Complete — covered by account credit</button></div>`
-      : `<div class="label" style="margin-top:12px">Take payment</div><div class="grid2">
+      : `${b.bill && b.bill.status === 'sent' ? '' : `<div style="margin-top:12px"><button class="btn brand" id="plOpen" style="width:100%">Send pay link by email or text</button><div id="plBox"></div></div>`}
+        <div class="label" style="margin-top:12px">Take payment</div><div class="grid2">
         ${[['card_terminal','EFTPOS'],['cash','Cash'],['on_account','On account']].map(([v,l],i)=>`<button class="btn ${i?'ghost':''}" data-pay="${v}">${l}</button>`).join('')}</div>
         <div class="grid2"><button class="btn ghost" data-st="arrived">Arrived</button><button class="btn ghost" data-st="no_show">No-show</button></div>
         <div style="margin-top:6px"><button class="btn ghost" data-st="cancelled" style="width:100%">Cancel booking</button></div>`}`;
@@ -1262,10 +1289,25 @@ function renderSide() {
   if (isInstall(b)) wireInstall(b);
   if (paid && $('rcBox')) receiptBox($('rcBox'), b);
   const backToRun = async () => { await loadBookings(true); renderRun(); };
+  const plo = $('plOpen'); if (plo) plo.onclick = () => {
+    plo.remove();
+    $('plBox').innerHTML = `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap">$<input id="plAmt" type="number" inputmode="decimal" step="0.01" min="1" value="${total.toFixed(2)}" style="width:110px" aria-label="Amount to request"><button class="btn brand" id="plGo">Send</button><button class="chip" id="plNo">✕</button></div>
+      <div class="empty" style="margin-top:4px">They get a link to pay by card (2.5% card fee added online). It shows as paid here once they pay.</div>`;
+    $('plNo').onclick = () => renderSide();
+    $('plGo').onclick = async () => {
+      const amt = parseFloat($('plAmt').value);
+      if (!(amt > 0)) return toast('Enter an amount', true);
+      $('plGo').disabled = true;
+      const { data, error } = await db.rpc('send_bill', { p_customer: b.customer_id, p_booking: b.id, p_amount_cents: Math.round(amt * 100), p_description: mainName(b) + ', ' + longDate(b.session_date) });
+      if (error) { $('plGo').disabled = false; return toast(errMsg(error), true); }
+      toast('Pay link sent by ' + (data?.via === 'sms' ? 'text' : 'email'));
+      backToRun();
+    };
+  };
   const ucr = $('useCr'); if (ucr) ucr.onchange = () => { S.useCredit = ucr.checked; renderSide(); };
   const cro = $('crOpen'); if (cro) cro.onclick = () => { cro.remove(); creditPanel($('crBox'), b.customer_id, () => renderSide()); };
   const ci = $('chgItem'); if (ci) ci.onclick = () => {
-    const opts = services.filter(s => ['service', 'violation', 'fee', 'damage'].includes(s.group) && s.id !== 'labour');
+    const opts = services.filter(s => ['service', 'violation', 'fee', 'damage', 'data'].includes(s.group) && s.id !== 'labour');
     $('itemBox').innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center">
       <select id="ciSvc" style="flex:1 1 180px" aria-label="New item">${opts.map(s => `<option value="${esc(s.id)}"${s.id === b.service_id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
       $<input id="ciPrice" type="number" inputmode="decimal" step="0.01" min="0" value="${(b.price_cents / 100).toFixed(2)}" style="width:90px" aria-label="Price for the new item">
