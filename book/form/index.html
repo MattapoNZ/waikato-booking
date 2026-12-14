@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://yimjmbarxnmakpswbrhz.supabase.co wss://yimjmbarxnmakpswbrhz.supabase.co; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
+<title>Waikato Interlocks form</title>
+<style>
+:root { --ink:#1d2430; --muted:#5d6676; --line:#d5dae3; --brand:#1f5fa8; --bg:#f6f7f9; --card:#fff; --bad:#b3261e; --ok:#2e7d32; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink:#e9edf3; --muted:#a4adbb; --line:#3a4250; --brand:#7fb2ea; --bg:#14171c; --card:#1d222b; --bad:#f2a49e; --ok:#8fd694; } }
+:root[data-theme="dark"] { --ink:#e9edf3; --muted:#a4adbb; --line:#3a4250; --brand:#7fb2ea; --bg:#14171c; --card:#1d222b; --bad:#f2a49e; --ok:#8fd694; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { max-width:640px; margin:0 auto; padding:20px 16px 48px; }
+h1 { font-size:22px; margin:4px 0 6px; }
+h2 { font-size:16px; margin:22px 0 8px; }
+p { margin:6px 0; }
+.muted { color:var(--muted); font-size:14px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-top:12px; }
+label { display:block; font-size:14px; font-weight:600; margin-top:12px; }
+input, textarea { display:block; width:100%; margin-top:4px; padding:10px 11px; font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; }
+textarea { min-height:70px; resize:vertical; }
+.hint { font-weight:400; color:var(--muted); font-size:13px; }
+.check { display:flex; gap:8px; align-items:flex-start; font-weight:400; margin-top:14px; }
+.check input { width:auto; margin:3px 0 0; }
+canvas { display:block; width:100%; height:160px; margin-top:4px; background:#fff; border:1px dashed var(--muted); border-radius:8px; touch-action:none; }
+.row { display:flex; gap:8px; margin-top:8px; }
+button { font:inherit; font-weight:600; border:0; border-radius:10px; padding:12px 16px; background:var(--brand); color:#fff; cursor:pointer; width:100%; margin-top:18px; }
+button[disabled] { opacity:.5; cursor:default; }
+button.ghost { background:transparent; color:var(--brand); border:1px solid var(--line); width:auto; margin-top:0; padding:8px 12px; font-size:14px; }
+.err { color:var(--bad); font-weight:600; margin-top:12px; }
+.ok { color:var(--ok); font-weight:600; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="loading" class="muted">Checking your link…</div>
+
+  <div id="dead" hidden class="card">
+    <h1>This link has expired</h1>
+    <p>This form link has already been used, or it is not valid. Please text or call Matt at Waikato Interlocks and he will send you a new one.</p>
+  </div>
+
+  <div id="done" hidden class="card">
+    <h1 class="ok">Thank you</h1>
+    <p>Your form has been sent to Matt at Waikato Interlocks. You don't need to do anything else.</p>
+  </div>
+
+  <div id="formBox" hidden>
+    <h1>Unauthorised removal form</h1>
+    <p class="muted">Fill in the boxes, sign with your finger or mouse, then press Send. Your details are only used to make the form. They are not kept on this site.</p>
+
+    <form id="f" novalidate>
+      <div class="card">
+        <label>Participant number <span class="hint">(as on your Dräger paperwork)</span>
+          <input id="pn" maxlength="8" autocomplete="off" required></label>
+        <label>Vehicle registration
+          <input id="rego" maxlength="10" autocomplete="off" required></label>
+        <label>Full name
+          <input id="name" autocomplete="name" required></label>
+        <label>Address
+          <input id="addr" autocomplete="street-address" required></label>
+        <label>Phone number
+          <input id="phone" type="tel" autocomplete="tel" required></label>
+        <label>For reasons being
+          <textarea id="reason" maxlength="240" required></textarea></label>
+        <label>Date
+          <input id="date" type="date" required></label>
+      </div>
+
+      <div class="card">
+        <label>Your signature</label>
+        <canvas id="sig" aria-label="Signature pad"></canvas>
+        <div class="row"><button type="button" class="ghost" id="clr">Clear signature</button></div>
+        <label class="check"><input type="checkbox" id="agree" required> I have read the form above. The details are correct, and I understand what it says.</label>
+      </div>
+
+      <div id="err" class="err" hidden></div>
+      <button id="send" type="submit">Send the form to Matt</button>
+    </form>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI" crossorigin="anonymous"></script>
+<script>
+(() => {
+  const SUPABASE_URL = 'https://yimjmbarxnmakpswbrhz.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_vJ2mi3Ig-2fK_rBQIGA6Zw_4wt8eLpE'; // public key, safe in the page
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const $ = id => document.getElementById(id);
+  const INK = [0.05, 0.12, 0.38];
+
+  const token = new URLSearchParams(location.search).get('t') || '';
+  const show = which => ['loading', 'dead', 'done', 'formBox'].forEach(k => { $(k).hidden = k !== which; });
+
+  // Signature pad
+  const cv = $('sig'), ctx = cv.getContext('2d');
+  let drawn = false, drawing = false, last = null;
+  const fit = () => {
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.strokeStyle = '#0d1f61';
+  };
+  const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  cv.addEventListener('pointerdown', e => { drawing = true; last = pos(e); cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drawing) return; const p = pos(e);
+    ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    last = p; drawn = true;
+  });
+  const end = () => { drawing = false; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  $('clr').onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); drawn = false; };
+  window.addEventListener('resize', () => { if (!$('formBox').hidden) fit(); });
+
+  const fail = msg => { $('err').textContent = msg; $('err').hidden = false; };
+
+  // Wrap text to a width, shrinking font until it fits in maxLines.
+  const wrap = (font, text, size, width) => {
+    const words = text.split(/\s+/).filter(Boolean), lines = []; let cur = '';
+    for (const w of words) {
+      const t = cur ? cur + ' ' + w : w;
+      if (font.widthOfTextAtSize(t, size) <= width) cur = t; else { if (cur) lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  };
+
+  const b64 = bytes => {
+    let s = ''; const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    return btoa(s);
+  };
+
+  async function fillForm(v, sigDataUrl) {
+    const { PDFDocument, StandardFonts, rgb } = PDFLib;
+    const src = await (await fetch('unauth-removal.pdf', { cache: 'no-store' })).arrayBuffer();
+    const pdf = await PDFDocument.load(src);
+    const page = pdf.getPage(0);
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const ink = rgb(...INK);
+    const put = (text, x, y, size = 10, maxW = 9999) => {
+      let s = size; while (font.widthOfTextAtSize(text, s) > maxW && s > 6) s -= 0.5;
+      page.drawText(text, { x, y, size: s, font, color: ink });
+    };
+
+    // Participant number: one character per box (8 boxes starting at x 149.8, 18pt wide)
+    const pn = v.pn.toUpperCase().replace(/\s/g, '').slice(0, 8);
+    for (let i = 0; i < pn.length; i++) {
+      const w = font.widthOfTextAtSize(pn[i], 11);
+      page.drawText(pn[i], { x: 149.8 + 18 * i + (18 - w) / 2, y: 720, size: 11, font, color: ink });
+    }
+    put(v.rego.toUpperCase(), 146, 676, 11, 180);
+    put(v.name, 66, 619, 11, 470);
+    put(v.addr, 66, 585, 10, 470);
+    put(v.phone, 141, 547, 10, 400);
+
+    // Reason: first line after "For reasons being,", second line full width
+    const reason = v.reason.replace(/\s+/g, ' ').trim();
+    let size = 9, l1 = [], l2 = [];
+    for (; size >= 7; size -= 0.5) {
+      const all = wrap(font, reason, size, 410);
+      const first = all.shift() || '';
+      const rest = wrap(font, all.join(' '), size, 492);
+      if (rest.length <= 1) { l1 = [first]; l2 = rest; break; }
+    }
+    if (!l1.length) throw new Error('The reason is too long for the form. Please shorten it.');
+    put(l1[0], 136, 437, size, 410);
+    if (l2[0]) put(l2[0], 54, 414, size, 492);
+
+    // Agent: Matt, shown as the person from Waikato Interlocks
+    put('Matt, Waikato Interlocks', 240, 511, 10, 300);
+
+    // Date: DD / MM / YY
+    const [yy, mm, dd] = [v.date.slice(2, 4), v.date.slice(5, 7), v.date.slice(8, 10)];
+    put(dd, 436, 161, 10, 20); put(mm, 474, 161, 10, 20); put(yy, 523, 161, 10, 20);
+
+    // Participant signature, scaled to fit above the line
+    const png = await pdf.embedPng(Uint8Array.from(atob(sigDataUrl.split(',')[1]), c => c.charCodeAt(0)));
+    const s = Math.min(240 / png.width, 40 / png.height);
+    page.drawImage(png, { x: 150, y: 164, width: png.width * s, height: png.height * s });
+
+    return b64(await pdf.save());
+  }
+
+  async function init() {
+    if (!/^[a-f0-9]{32,120}$/i.test(token)) return show('dead');
+    let ok = false;
+    try { const { data, error } = await db.rpc('form_link_check', { p_token: token }); ok = !error && data === true; } catch (e) { ok = false; }
+    if (!ok) return show('dead');
+    show('formBox');
+    fit();
+  }
+
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('err').hidden = true;
+    const v = {
+      pn: $('pn').value.trim(), rego: $('rego').value.trim(), name: $('name').value.trim(),
+      addr: $('addr').value.trim(), phone: $('phone').value.trim(), reason: $('reason').value.trim(), date: $('date').value
+    };
+    if (!v.pn || !v.rego || !v.name || !v.addr || !v.phone || !v.reason || !v.date) return fail('Please fill in every box.');
+    if (!drawn) return fail('Please sign in the signature box.');
+    if (!$('agree').checked) return fail('Please tick the box to confirm the details.');
+    const btn = $('send'); btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const pdfB64 = await fillForm(v, cv.toDataURL('image/png'));
+      const { error } = await db.rpc('form_link_submit', { p_token: token, p_name: v.name, p_pdf_base64: pdfB64 });
+      if (error) throw error;
+      // Clear the typed details from the page
+      document.querySelectorAll('input, textarea').forEach(el => { if (el.type !== 'checkbox') el.value = ''; });
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      show('done');
+    } catch (err) {
+      const msg = String(err && (err.message || err.details || err.hint) || '');
+      fail(/already been used|not valid/.test(msg) ? 'This link has already been used.' : (msg.replace(/^Error: /, '') || 'Something went wrong. Please try again, or text Matt.'));
+      btn.disabled = false; btn.textContent = 'Send the form to Matt';
+    }
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>
