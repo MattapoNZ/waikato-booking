@@ -2110,6 +2110,7 @@ async function editCallout(r) {
   $('cside').innerHTML = `<h2>Call-out: ${esc(fullName(c))}</h2><div class="empty">Asked ${billDay(r.created_at)} · <span class="pill p-${open ? 'pencilled' : 'completed'}">${CO_ST[r.status]}</span></div>
     <div class="facts"><div class="fact"><div class="label">Mobile</div><div class="v">${c.mobile ? `<a href="tel:${esc(c.mobile)}">${esc(c.mobile)}</a>` : '—'}</div></div><div class="fact"><div class="label">Vehicle</div><div class="v">${esc(c.vehicle || '—')}</div></div></div>
     <div class="label" style="margin-top:10px">Where</div><div><b>${esc(r.address)}</b> · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.address)}" target="_blank" rel="noopener">map</a></div>
+    ${r.removal_kind ? `<div class="alert" style="background:var(--warn-soft);color:var(--ink);margin-top:8px"><b>Removal call-out.</b> ${r.removal_kind === 'auth' ? `NZTA temporary removal approval number: <b>${esc(r.nzta_ref || '—')}</b>` : 'Zero alcohol licence photo: <span id="coLicLink">loading…</span>'}</div>` : ''}
     <div class="label" style="margin-top:8px">What for</div><div>${esc(r.reason)}</div>
     <div class="label" style="margin-top:8px">When suits</div><div>${esc(r.when_suits)}</div>
     <div class="label" style="margin-top:12px">Distance from your session spots</div><div id="coDist">${r.distances ? calloutDistHtml(r) : '<div class="empty">Working out the driving distance…</div>'}</div>
@@ -2129,10 +2130,19 @@ async function editCallout(r) {
       $('coDist').innerHTML = calloutDistHtml(r); wireRate();
     } catch (e) { $('coDist').innerHTML = `<div class="alert">${esc(errMsg(e))}. Check the address, or use the map link above.</div>`; }
   };
+  if (r.removal_kind === 'licence' && r.licence_photo) {
+    db.storage.from('licences').createSignedUrl(r.licence_photo, 600).then(({ data }) => {
+      const el = $('coLicLink'); if (!el) return;
+      el.innerHTML = data ? `<a href="${data.signedUrl}" target="_blank" rel="noopener">Open the photo</a>` : 'could not load';
+    });
+  }
   wireRate(); $('coRedo').onclick = work; if (!r.distances) work();
   $('coCust').onclick = async () => { const { data } = await db.from('customers').select('*').eq('id', r.customer_id).single(); if (data) editCustomer(data); };
   document.querySelectorAll('[data-cod]').forEach(b => b.onclick = async () => {
-    const st = b.dataset.cod, msg = $('coMsg').value.trim();
+    const st = b.dataset.cod;
+    let msg = $('coMsg').value.trim();
+    // A declined call-out goes back to the customer to choose a time and location themselves, unless you wrote your own note.
+    if (st === 'declined' && !msg) msg = 'Matt could not approve this call-out as asked. Please choose a time and location for your removal in the app, under Removal, and he will confirm it.';
     if (st === 'accepted' && msg.length < 5) return toast('Add the time and price so they know what to expect', true);
     b.disabled = true;
     const { data, error } = await db.rpc('callout_decide', { p_id: r.id, p_status: st, p_message: msg || null });
