@@ -1362,7 +1362,7 @@ async function viewSign(doc) {
 
 // ---------- render ----------
 function render() {
-  const tabs = [['home','Home'],['book','Book'],['more','Removal'],['help','Help'],['me','Me']];
+  const tabs = [['home','Home'],['book','Book'],['more','Requests'],['help','Help'],['me','Me']];
   const ICON = { home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
     book: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>',
     more: '<path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M10 17l5-5-5-5M15 12H3"/>',
@@ -1648,6 +1648,16 @@ function viewMore() {
         <label class="f" for="vAddr">Where will the vehicle be?</label><input id="vAddr" autocomplete="street-address" placeholder="Address">
         <label class="f" for="vWhen">What day and time suits?</label><input id="vWhen" placeholder="e.g. Friday morning">
         <div id="chErr" class="note bad" hidden></div><button class="btn brand">Send request</button></form></div>`}
+    <h1>Reinstall</h1>
+    <div class="card"><h2>Request a reinstall</h2>
+      <p class="muted">If your interlock has been taken out and needs putting back in, tell Matt the vehicle and when suits. He will quote and be in touch.</p>
+      <form id="riF"><div class="facts"><div><label class="f" for="iRego">Plate</label><input id="iRego" maxlength="6" autocapitalize="characters"></div><div><label class="f" for="iYear">Year</label><input id="iYear" inputmode="numeric" maxlength="4"></div>
+        <div><label class="f" for="iMake">Make</label><input id="iMake" placeholder="Toyota"></div><div><label class="f" for="iModel">Model</label><input id="iModel" placeholder="Hilux"></div>
+        <div><label class="f" for="iStart">Start</label><select id="iStart"><option value="">Choose…</option><option value="key">Key</option><option value="push">Push button</option></select></div>
+        <div><label class="f" for="iFuel">Fuel</label><select id="iFuel"><option value="">Choose…</option><option value="petrol">Petrol</option><option value="diesel">Diesel</option><option value="hybrid">Hybrid</option><option value="ev">Electric</option></select></div></div>
+        <label class="f" for="iAddr">Where will the vehicle be?</label><input id="iAddr" autocomplete="street-address" placeholder="Address">
+        <label class="f" for="iWhen">What day and time suits?</label><input id="iWhen" placeholder="e.g. Friday morning">
+        <div id="riErr" class="note bad" hidden></div><button class="btn brand">Send reinstall request</button></form></div>
     ${calloutHtml()}`;
   wireCallout();
   wireCancel();
@@ -1662,6 +1672,25 @@ function viewMore() {
     const { error } = await db.rpc('request_changeover', { p: { ...q.vehicle, likelyInstall: q.likelyInstall, siteAddress: q.siteAddress, approxTime: q.approxTime, quote: q.quote } });
     if (error) return toast(errMsg(error), true);
     reload(`Request sent. About ${money(q.quote)}. Matt will be in touch.`);
+  };
+  if ($('riF')) $('riF').onsubmit = async ev => {
+    ev.preventDefault();
+    const rego = $('iRego').value.toUpperCase().replace(/\s+/g, ''), year = Number($('iYear').value), maxYear = Number((today || '2100').slice(0, 4)) + 1;
+    const errs = [];
+    if (!/^[A-Z0-9]{1,6}$/.test(rego)) errs.push('Enter the plate');
+    if (!$('iMake').value.trim()) errs.push('Enter the make');
+    if (!$('iModel').value.trim()) errs.push('Enter the model');
+    if (!(year >= 1980 && year <= maxYear)) errs.push('Enter the year');
+    if (!$('iStart').value) errs.push('Key or push-button start?');
+    if (!$('iFuel').value) errs.push('Choose the fuel type');
+    if (!$('iAddr').value.trim()) errs.push('Where is the vehicle?');
+    if (!$('iWhen').value.trim()) errs.push('What day and time suits?');
+    if (errs.length) { $('riErr').textContent = errs.join('. '); $('riErr').hidden = false; return; }
+    const pushOrEv = $('iStart').value === 'push' || $('iFuel').value === 'ev' || $('iFuel').value === 'hybrid';
+    const { error } = await db.rpc('request_reinstall', { p: { rego, make: $('iMake').value.trim(), model: $('iModel').value.trim(), year,
+      startType: $('iStart').value, fuel: $('iFuel').value, siteAddress: $('iAddr').value.trim(), approxTime: $('iWhen').value.trim(), likelyInstall: pushOrEv ? 'complex' : 'standard' } });
+    if (error) return toast(errMsg(error), true);
+    reload('Request sent. Matt will quote and be in touch.');
   };
 }
 
