@@ -718,7 +718,7 @@ const S = { showFree: {}, view: 'run', date: null, sessions: [], bookings: [], s
 const PR = id => S.priceReqs.find(r => r.customer_id === id);
 async function loadPriceReqs() {
   const [pr, nu, eq, co, ch] = await Promise.all([db.from('price_requests').select('*').eq('status', 'requested'), db.from('customers').select('id').eq('self_registered', true).limit(200), db.from('enquiries').select('id').eq('status', 'new').limit(200),
-    db.from('callout_requests').select('id').eq('status', 'requested').limit(200), db.from('service_requests').select('id').eq('kind', 'changeover').eq('status', 'requested').limit(200)]);
+    db.from('callout_requests').select('id').eq('status', 'requested').limit(200), db.from('service_requests').select('id').in('kind', REQ_KINDS).eq('status', 'requested').limit(200)]);
   S.priceReqs = pr.data || []; S.enqCount = (eq.data || []).length; S.coCount = co.error ? 0 : (co.data || []).length;
   S.chgCount = ch.error ? 0 : (ch.data || []).length;
   const todo = new Set([...S.priceReqs.map(r => r.customer_id), ...(nu.data || []).map(c => c.id)]).size + S.enqCount + S.coCount + S.chgCount;
@@ -1950,14 +1950,16 @@ async function renderCustomers() {
 // Session spots, for the driving distance to the call-out address.
 const SPOTS = [['cambridge', -37.8808164, 175.4632416], ['hamilton', -37.7750739, 175.2536215], ['morrinsville', -37.6503181, 175.5395813], ['kopu', -37.1850453, 175.5655817]];
 const CO_ST = { requested: 'New', accepted: 'Accepted', declined: 'Declined', done: 'Done', cancelled: 'Withdrawn' };
-// ---------- changeover requests (customers ask in the app; Matt arranges the time on site) ----------
+// ---------- changeover, reinstall and install requests (customers ask in the app; Matt arranges the time on site) ----------
+const REQ_KINDS = ['changeover', 'reinstall', 'install'];
+const REQ_LABEL = { changeover: 'Changeover', reinstall: 'Reinstall', install: 'Install' };
 async function loadChangeovers() {
-  const { data, error } = await db.from('service_requests').select('*, customer:customers(id,first_name,last_name,mobile,email)').eq('kind', 'changeover').neq('status', 'declined').order('created_at', { ascending: false }).limit(60);
+  const { data, error } = await db.from('service_requests').select('*, customer:customers(id,first_name,last_name,mobile,email)').in('kind', REQ_KINDS).neq('status', 'declined').order('created_at', { ascending: false }).limit(60);
   if (error) { $('ccount').textContent = errMsg(error); $('clist').innerHTML = ''; return; }
   S.changeovers = data;
-  $('ccount').textContent = 'Changeovers customers have asked for in the app. Accept, then set the time you can get there.';
-  $('clist').innerHTML = data.map(r => `<div class="item" data-chg="${r.id}"><span><b>${esc(fullName(r.customer || {}))}</b> <span class="pill p-${r.status === 'requested' ? 'pencilled' : 'completed'}">${r.status === 'requested' ? 'New' : r.status === 'accepted' ? 'Accepted' : esc(r.status)}</span><br><span class="empty">${esc(r.vehicle_year || '')} ${esc(r.vehicle_make || '')} ${esc(r.vehicle_model || '')} · ${esc(r.vehicle_rego || '')}</span><br><span class="empty">${esc(r.site_address || '')}</span></span>
-    <span class="empty" style="text-align:right">${billDay(r.created_at)}</span></div>`).join('') || '<div class="empty">No changeover requests</div>';
+  $('ccount').textContent = 'Changeovers, reinstalls and installs customers have asked for in the app. Accept, then set the time you can get there.';
+  $('clist').innerHTML = data.map(r => `<div class="item" data-chg="${r.id}"><span><b>${esc(fullName(r.customer || {}))}</b> <span class="pill p-${r.status === 'requested' ? 'pencilled' : 'completed'}">${r.status === 'requested' ? 'New' : r.status === 'accepted' ? 'Accepted' : esc(r.status)}</span><br><span class="empty">${REQ_LABEL[r.kind] || 'Request'} · ${esc(r.vehicle_year || '')} ${esc(r.vehicle_make || '')} ${esc(r.vehicle_model || '')} · ${esc(r.vehicle_rego || '')}</span><br><span class="empty">${esc(r.site_address || '')}</span></span>
+    <span class="empty" style="text-align:right">${billDay(r.created_at)}</span></div>`).join('') || '<div class="empty">No requests</div>';
   $('clist').querySelectorAll('[data-chg]').forEach(it => it.onclick = () => { editChangeover(S.changeovers.find(r => r.id === it.dataset.chg)); if (matchMedia('(max-width:960px)').matches) setTimeout(() => $('cside')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
 }
 async function editChangeover(r) {
@@ -1965,7 +1967,7 @@ async function editChangeover(r) {
   const today = nzToday();
   const { data: up } = await db.from('bookings').select('session_date,start_min,service_id,status,kind').eq('customer_id', c.id).gte('session_date', today).neq('status', 'cancelled').order('session_date').limit(10);
   const upHtml = (up || []).length ? up.map(b => `<div class="slot"><span><b>${longDate(b.session_date)}</b> <span class="muted">${esc(b.kind === 'removal' ? 'Removal' : SVC(b.service_id).name)} · ${b.status === 'pencilled' ? 'not confirmed' : esc(b.status)}</span></span></div>`).join('') : '<div class="empty">No upcoming bookings</div>';
-  $('cside').innerHTML = `<h2>Changeover: ${esc(fullName(c))}</h2><div class="empty">Asked ${billDay(r.created_at)} · <span class="pill p-${open ? 'pencilled' : 'completed'}">${open ? 'New' : esc(r.status)}</span></div>
+  $('cside').innerHTML = `<h2>${REQ_LABEL[r.kind] || 'Request'}: ${esc(fullName(c))}</h2><div class="empty">Asked ${billDay(r.created_at)} · <span class="pill p-${open ? 'pencilled' : 'completed'}">${open ? 'New' : esc(r.status)}</span></div>
     <div class="facts"><div class="fact"><div class="label">Mobile</div><div class="v">${c.mobile ? `<a href="tel:${esc(c.mobile)}">${esc(c.mobile)}</a>` : '—'}</div></div><div class="fact"><div class="label">Vehicle</div><div class="v">${esc(r.vehicle_year || '')} ${esc(r.vehicle_make || '')} ${esc(r.vehicle_model || '')} · ${esc(r.vehicle_rego || '')}</div></div></div>
     <div class="label" style="margin-top:10px">Where</div><div><b>${esc(r.site_address || '—')}</b>${r.site_address ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.site_address)}" target="_blank" rel="noopener">map</a>` : ''}</div>
     <div class="label" style="margin-top:8px">When suits</div><div>${esc(r.preferred_days || '')}${r.approx_time ? ' · ' + esc(r.approx_time) : ''}${!r.preferred_days && !r.approx_time ? '—' : ''}</div>
