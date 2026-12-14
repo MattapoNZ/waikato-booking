@@ -1952,6 +1952,7 @@ const SPOTS = [['cambridge', -37.8808164, 175.4632416], ['hamilton', -37.7750739
 const CO_ST = { requested: 'New', accepted: 'Accepted', declined: 'Declined', done: 'Done', cancelled: 'Withdrawn' };
 // ---------- changeover, reinstall and install requests (customers ask in the app; Matt arranges the time on site) ----------
 const REQ_KINDS = ['changeover', 'reinstall', 'install'];
+const shiftDay = (d, n) => { const x = new Date(d + 'T12:00:00+13:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 const nzTomorrow = today => { const d = new Date((today || nzToday()) + 'T12:00:00+13:00'); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); };
 const REQ_LABEL = { changeover: 'Changeover', reinstall: 'Reinstall', install: 'Install' };
 async function loadChangeovers() {
@@ -1982,7 +1983,7 @@ async function editChangeover(r) {
         <div class="empty" style="margin-top:4px">Changeovers take 2 hours. Check the bookings above before you lock it in.</div>
         <button class="btn brand" id="chgBook" style="width:100%;margin-top:8px">Book into Mobile</button>`}` : ''}
     <div style="display:flex;gap:6px;margin-top:12px">${open ? '<button class="btn brand" id="chgAccept" style="flex:1">Accept</button><button class="btn ghost" id="chgDecline" style="flex:1">Decline</button>' : `<span class="empty">${esc(r.status)}</span>`}</div>
-    <div id="chgMsg" class="note bad" hidden style="margin-top:8px"></div>`;
+    <div id="chgMsg" class="note bad" hidden style="margin-top:8px"></div><div id="chgDouble" hidden style="margin-top:8px"></div>`;
   const fail = m => { const e = $('chgMsg'); e.textContent = m; e.hidden = false; };
   const setStatus = async (status) => {
     const { error } = await db.from('service_requests').update({ status }).eq('id', r.id);
@@ -1998,6 +1999,29 @@ async function editChangeover(r) {
     if (date < today) return fail('That day has already gone');
     const start = hmOf(clock), svc = SVC('chg'), price = (r.likely_install === 'complex' ? (svc.priceComplex || svc.price) : svc.price);
     bk.disabled = true;
+    // Same customer already booked that day? Don't book until Matt has sorted which one stays.
+    const { data: dbl } = await db.from('bookings').select('id,service_id,kind,start_min,status,duration_mins').eq('customer_id', c.id).gte('session_date', shiftDay(date, -3)).lte('session_date', shiftDay(date, 3)).not('status', 'in', '(cancelled,no_show)');
+    if ((dbl || []).length && !bk.dataset.anyway) {
+      const lines = dbl.map(b => `${longDate(b.session_date)} ${b.kind === 'removal' ? 'Removal' : SVC(b.service_id).name} at ${fmtTime(b.start_min)}`);
+      const first = (c.first_name || '').trim() || 'there';
+      const msg = `Hi ${first}, it's Matt from Waikato Interlocks. We have more than one booking for you: ${[...lines, `Changeover on ${longDate(date)} at ${fmtTime(start)}`].join(', ')}. Which one would you like to keep? Reply and I'll cancel the other.`;
+      $('chgMsg').hidden = true;
+      const box = $('chgDouble');
+      box.hidden = false;
+      box.innerHTML = `<div class="note bad"><b>Double booking.</b> ${esc(fullName(c))} already has: ${esc(lines.join(', '))}.<br>Ask them which to keep. Copy this and send it from your phone, then book once they've replied.</div>
+        <textarea id="chgMsgTxt" rows="4" style="width:100%;margin-top:6px">${esc(msg)}</textarea>
+        <div style="display:flex;gap:6px;margin-top:6px"><button class="btn brand" id="chgSend" style="flex:1">Send text</button><button class="btn ghost" id="chgCopy" style="flex:1">Copy text</button><button class="btn ghost" id="chgAnyway" style="flex:1">Book anyway</button></div>`;
+      $('chgSend').onclick = async () => {
+        if (!confirm('Text this to ' + fullName(c) + '?')) return;
+        const { error: se } = await db.rpc('staff_text_customer', { p_customer: c.id, p_body: $('chgMsgTxt').value.trim() });
+        if (se) return toast(errMsg(se), true);
+        toast('Text sent to ' + fullName(c));
+      };
+      $('chgCopy').onclick = async () => { try { await navigator.clipboard.writeText($('chgMsgTxt').value); toast('Copied'); } catch (e) { $('chgMsgTxt').select(); toast('Select and copy the text', true); } };
+      $('chgAnyway').onclick = () => { bk.dataset.anyway = '1'; box.hidden = true; bk.disabled = false; bk.click(); };
+      bk.disabled = false;
+      return;
+    }
     const { data: nb, error } = await db.from('bookings').insert({ customer_id: c.id, service_id: 'chg', location_id: 'mobile', session_date: date, start_min: start,
       duration_mins: 120, kind: 'service', status: 'confirmed', source: 'staff', price_cents: price * 100, time_locked: false,
       details: { changeover: true, requestId: r.id, vehicle: `${r.vehicle_year || ''} ${r.vehicle_make || ''} ${r.vehicle_model || ''} ${r.vehicle_rego || ''}`.trim(), place: r.site_address || null, locked: false } }).select().single();
