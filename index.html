@@ -717,10 +717,11 @@ const hmOf = v => { const [h, m] = String(v).split(':').map(Number); return h * 
 const S = { showFree: {}, view: 'run', date: null, sessions: [], bookings: [], sel: null, extras: [], custQ: '', custSel: null, customers: [], priceReqs: [], custFilter: 'all', credits: {}, useCredit: false, creditsOff: false };
 const PR = id => S.priceReqs.find(r => r.customer_id === id);
 async function loadPriceReqs() {
-  const [pr, nu, eq, co] = await Promise.all([db.from('price_requests').select('*').eq('status', 'requested'), db.from('customers').select('id').eq('self_registered', true).limit(200), db.from('enquiries').select('id').eq('status', 'new').limit(200),
-    db.from('callout_requests').select('id').eq('status', 'requested').limit(200)]);
+  const [pr, nu, eq, co, ch] = await Promise.all([db.from('price_requests').select('*').eq('status', 'requested'), db.from('customers').select('id').eq('self_registered', true).limit(200), db.from('enquiries').select('id').eq('status', 'new').limit(200),
+    db.from('callout_requests').select('id').eq('status', 'requested').limit(200), db.from('service_requests').select('id').eq('kind', 'changeover').eq('status', 'requested').limit(200)]);
   S.priceReqs = pr.data || []; S.enqCount = (eq.data || []).length; S.coCount = co.error ? 0 : (co.data || []).length;
-  const todo = new Set([...S.priceReqs.map(r => r.customer_id), ...(nu.data || []).map(c => c.id)]).size + S.enqCount + S.coCount;
+  S.chgCount = ch.error ? 0 : (ch.data || []).length;
+  const todo = new Set([...S.priceReqs.map(r => r.customer_id), ...(nu.data || []).map(c => c.id)]).size + S.enqCount + S.coCount + S.chgCount;
   if (todo !== S.todo) { S.todo = todo; const b = document.querySelector('[data-v="cust"]'); if (b) b.innerHTML = IC.cust + 'Customers' + (todo ? `<span class="n">${todo}</span>` : ''); }
 }
 
@@ -1910,7 +1911,7 @@ async function duplicateGroups() {
   return out;
 }
 async function renderCustomers() {
-  const F = [['all', 'All'], ['attention', 'Needs a look'], ['quiet', 'No booking in 5 weeks'], ['enq', 'New enquiries' + (S.enqCount ? ' (' + S.enqCount + ')' : '')], ['callout', 'Call-outs' + (S.coCount ? ' (' + S.coCount + ')' : '')]];
+  const F = [['all', 'All'], ['attention', 'Needs a look'], ['quiet', 'No booking in 5 weeks'], ['enq', 'New enquiries' + (S.enqCount ? ' (' + S.enqCount + ')' : '')], ['callout', 'Call-outs' + (S.coCount ? ' (' + S.coCount + ')' : '')], ['chg', 'Changeovers' + (S.chgCount ? ' (' + S.chgCount + ')' : '')]];
   $('body').innerHTML = `<div class="layout"><div class="panel"><input id="cq" placeholder="Search name, mobile, email or rego" style="width:100%" value="${esc(S.custQ)}" autocomplete="off">
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${F.map(([k, n]) => `<button class="chip" aria-pressed="${S.custFilter===k}" data-cf="${k}">${n}</button>`).join('')}</div>
     <div class="empty" id="ccount"></div><div class="list" id="clist"></div></div>
@@ -1918,6 +1919,7 @@ async function renderCustomers() {
   const load = async () => {
     if (S.custFilter === 'enq') return loadEnquiries();
     if (S.custFilter === 'callout') return loadCallouts();
+    if (S.custFilter === 'chg') return loadChangeovers();
     const q = $('cq').value.trim().replace(/[,()%]/g, ' '); S.custQ = q;
     await loadPriceReqs();
     let req = db.from('customers').select('*').order('first_name').limit(S.custFilter === 'quiet' ? 1000 : 100);
@@ -1948,6 +1950,45 @@ async function renderCustomers() {
 // Session spots, for the driving distance to the call-out address.
 const SPOTS = [['cambridge', -37.8808164, 175.4632416], ['hamilton', -37.7750739, 175.2536215], ['morrinsville', -37.6503181, 175.5395813], ['kopu', -37.1850453, 175.5655817]];
 const CO_ST = { requested: 'New', accepted: 'Accepted', declined: 'Declined', done: 'Done', cancelled: 'Withdrawn' };
+// ---------- changeover requests (customers ask in the app; Matt arranges the time on site) ----------
+async function loadChangeovers() {
+  const { data, error } = await db.from('service_requests').select('*, customer:customers(id,first_name,last_name,mobile,email)').eq('kind', 'changeover').neq('status', 'declined').order('created_at', { ascending: false }).limit(60);
+  if (error) { $('ccount').textContent = errMsg(error); $('clist').innerHTML = ''; return; }
+  S.changeovers = data;
+  $('ccount').textContent = 'Changeovers customers have asked for in the app. Accept, then set the time you can get there.';
+  $('clist').innerHTML = data.map(r => `<div class="item" data-chg="${r.id}"><span><b>${esc(fullName(r.customer || {}))}</b> <span class="pill p-${r.status === 'requested' ? 'pencilled' : 'completed'}">${r.status === 'requested' ? 'New' : r.status === 'accepted' ? 'Accepted' : esc(r.status)}</span><br><span class="empty">${esc(r.vehicle_year || '')} ${esc(r.vehicle_make || '')} ${esc(r.vehicle_model || '')} · ${esc(r.vehicle_rego || '')}</span><br><span class="empty">${esc(r.site_address || '')}</span></span>
+    <span class="empty" style="text-align:right">${billDay(r.created_at)}</span></div>`).join('') || '<div class="empty">No changeover requests</div>';
+  $('clist').querySelectorAll('[data-chg]').forEach(it => it.onclick = () => { editChangeover(S.changeovers.find(r => r.id === it.dataset.chg)); if (matchMedia('(max-width:960px)').matches) setTimeout(() => $('cside')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
+}
+async function editChangeover(r) {
+  const c = r.customer || {}, open = r.status === 'requested';
+  const today = nzToday();
+  const { data: up } = await db.from('bookings').select('session_date,start_min,service_id,status,kind').eq('customer_id', c.id).gte('session_date', today).neq('status', 'cancelled').order('session_date').limit(10);
+  const upHtml = (up || []).length ? up.map(b => `<div class="slot"><span><b>${longDate(b.session_date)}</b> <span class="muted">${esc(b.kind === 'removal' ? 'Removal' : SVC(b.service_id).name)} · ${b.status === 'pencilled' ? 'not confirmed' : esc(b.status)}</span></span></div>`).join('') : '<div class="empty">No upcoming bookings</div>';
+  $('cside').innerHTML = `<h2>Changeover: ${esc(fullName(c))}</h2><div class="empty">Asked ${billDay(r.created_at)} · <span class="pill p-${open ? 'pencilled' : 'completed'}">${open ? 'New' : esc(r.status)}</span></div>
+    <div class="facts"><div class="fact"><div class="label">Mobile</div><div class="v">${c.mobile ? `<a href="tel:${esc(c.mobile)}">${esc(c.mobile)}</a>` : '—'}</div></div><div class="fact"><div class="label">Vehicle</div><div class="v">${esc(r.vehicle_year || '')} ${esc(r.vehicle_make || '')} ${esc(r.vehicle_model || '')} · ${esc(r.vehicle_rego || '')}</div></div></div>
+    <div class="label" style="margin-top:10px">Where</div><div><b>${esc(r.site_address || '—')}</b>${r.site_address ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.site_address)}" target="_blank" rel="noopener">map</a>` : ''}</div>
+    <div class="label" style="margin-top:8px">When suits</div><div>${esc(r.preferred_days || '')}${r.approx_time ? ' · ' + esc(r.approx_time) : ''}${!r.preferred_days && !r.approx_time ? '—' : ''}</div>
+    ${r.notes ? `<div class="label" style="margin-top:8px">Notes</div><div>${esc(r.notes)}</div>` : ''}
+    <div class="label" style="margin-top:12px">Their bookings from today</div>${upHtml}
+    <div class="label" style="margin-top:12px">Time you can get there</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input id="chgTime" value="${esc(r.agreed_time || '')}" placeholder="e.g. Tue 14 Dec, 3:30pm, 1 hour after Hamilton" style="flex:1 1 220px"><button class="btn ghost" id="chgSaveTime">Save time</button></div>
+    <div style="display:flex;gap:6px;margin-top:12px">${open ? '<button class="btn brand" id="chgAccept" style="flex:1">Accept</button><button class="btn ghost" id="chgDecline" style="flex:1">Decline</button>' : `<span class="empty">${esc(r.status)}</span>`}</div>
+    <div id="chgMsg" class="note bad" hidden style="margin-top:8px"></div>`;
+  const fail = m => { const e = $('chgMsg'); e.textContent = m; e.hidden = false; };
+  const setStatus = async (status) => {
+    const { error } = await db.from('service_requests').update({ status }).eq('id', r.id);
+    if (error) return fail(errMsg(error));
+    toast(status === 'accepted' ? 'Accepted' : 'Declined'); loadChangeovers(); loadPriceReqs();
+  };
+  const ac = $('chgAccept'); if (ac) ac.onclick = () => setStatus('accepted');
+  const dc = $('chgDecline'); if (dc) dc.onclick = () => setStatus('declined');
+  $('chgSaveTime').onclick = async () => {
+    const { error } = await db.from('service_requests').update({ agreed_time: $('chgTime').value.trim() || null }).eq('id', r.id);
+    if (error) return fail(errMsg(error));
+    toast('Time saved'); loadChangeovers();
+  };
+}
 const crowKm = (a, b, c, d) => { const R = 6371, r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 // Find the address on the map (OpenStreetMap), then get road km and minutes from each session spot (OSRM).
 // If the road lookup fails it falls back to straight-line km and says so.
