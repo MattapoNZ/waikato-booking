@@ -54,12 +54,12 @@ details.faq{border-top:1px solid var(--line);padding:10px 0}details.faq summary{
 .note{border-radius:10px;padding:10px 12px;margin-top:10px;background:var(--warn-soft);color:var(--ink)} .note.bad{background:var(--bad-soft)} .note.ok{background:var(--ok-soft)}
 .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700;background:var(--brand-soft);color:var(--brand)} .pill.warn{background:var(--warn-soft);color:var(--warn)} .pill.ok{background:var(--ok-soft);color:var(--ok)}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.12);display:flex;justify-content:center;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));z-index:5}
-nav button{--c:#1f6f8b;flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:3px;border:2px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:14px;
-  background:color-mix(in srgb,var(--c) 12%,transparent);color:var(--c);padding:7px 2px 6px;font-weight:700;font-size:.82rem;cursor:pointer}
-nav button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav button{--c:#1f6f8b;flex:1 1 0;min-width:0;max-width:110px;display:flex;flex-direction:column;align-items:center;gap:2px;border:2px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:12px;
+  background:color-mix(in srgb,var(--c) 12%,transparent);color:var(--c);padding:4px 1px 4px;font-weight:700;font-size:.72rem;cursor:pointer;white-space:nowrap}
+nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav button[aria-current="page"]{background:var(--c);border-color:var(--c);color:#fff;box-shadow:0 2px 8px color-mix(in srgb,var(--c) 45%,transparent)}
-nav button[data-tab="home"]{--c:#1f6f8b}nav button[data-tab="book"]{--c:#2e8540}nav button[data-tab="more"]{--c:#c26a00}nav button[data-tab="help"]{--c:#7b4fbf}nav button[data-tab="me"]{--c:#c0392b}
-@media (prefers-color-scheme:dark){nav button[data-tab="home"]{--c:#5fb3d0}nav button[data-tab="book"]{--c:#5cc276}nav button[data-tab="more"]{--c:#f0a33a}nav button[data-tab="help"]{--c:#b08ce8}nav button[data-tab="me"]{--c:#ef7d70}
+nav button[data-tab="home"]{--c:#1f6f8b}nav button[data-tab="book"]{--c:#2e8540}nav button[data-tab="rem"]{--c:#b5462b}nav button[data-tab="more"]{--c:#c26a00}nav button[data-tab="help"]{--c:#7b4fbf}nav button[data-tab="me"]{--c:#c0392b}
+@media (prefers-color-scheme:dark){nav button[data-tab="home"]{--c:#5fb3d0}nav button[data-tab="book"]{--c:#5cc276}nav button[data-tab="rem"]{--c:#ef7a5c}nav button[data-tab="more"]{--c:#f0a33a}nav button[data-tab="help"]{--c:#b08ce8}nav button[data-tab="me"]{--c:#ef7d70}
   nav button[aria-current="page"]{color:#111}}
 .chk{display:flex;align-items:center;gap:10px;padding:10px 0;font-size:1rem} .chk input{width:22px;height:22px;flex:none}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;max-width:92vw;z-index:20;text-align:center}
@@ -1362,15 +1362,16 @@ async function viewSign(doc) {
 
 // ---------- render ----------
 function render() {
-  const tabs = [['home','Home'],['book','Book'],['more','Requests'],['help','Help'],['me','Me']];
+  const tabs = [['home','Home'],['book','Book'],['rem','Removals'],['more','Requests'],['help','Help'],['me','Me']];
   const ICON = { home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
     book: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>',
+    rem: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
     more: '<path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5M10 17l5-5-5-5M15 12H3"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>',
     me: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>' };
   $('app').innerHTML = `<div id="view"></div><nav aria-label="Main">${tabs.map(([k, n]) => `<button data-tab="${k}" ${S.tab===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${n}</button>`).join('')}</nav>`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; S.confirm = null; S.rPick = null; render(); scrollTo(0, 0); });
-  ({ home: viewHome, book: viewBook, more: viewMore, help: viewHelp, me: viewMe })[S.tab]();
+  ({ home: viewHome, book: viewBook, rem: viewRem, more: viewMore, help: viewHelp, me: viewMe })[S.tab]();
   if (S.tab === 'home' || S.tab === 'me') $('view').insertAdjacentHTML('beforeend', `<div class="note" style="margin-top:14px">${unlockNote()}</div>`);
 }
 
@@ -1626,8 +1627,8 @@ function wireCallout() {
 }
 
 // ---------- removal + changeover ----------
-function viewMore() {
-  const rm = live('removal'), today = nzToday(), e = eng(), d = customerDates(e, today), req = S.requests.find(x => x.status === 'requested' || x.status === 'accepted');
+function viewRem() {
+  const rm = live('removal'), today = nzToday(), e = eng(), d = customerDates(e, today);
   const early = d.exitEligible && today < d.exitEligible;
   $('view').innerHTML = `<h1>Removal</h1>
     ${rm ? bookingCard(rm) : `<div class="card"><h2>Request a removal</h2>
@@ -1637,8 +1638,15 @@ function viewMore() {
       <div class="chips"><button class="chip" aria-pressed="${S.loc==='all'}" data-rloc="all">All</button>${[...new Set(S.rAvail.map(r => r.location_id))].map(l => `<button class="chip" aria-pressed="${S.loc===l}" data-rloc="${l}">${esc(LOC(l).name)}</button>`).join('')}</div>
       <div id="rrows">${S.rAvail.map((r, i) => { if (S.loc !== 'all' && r.location_id !== S.loc) return ''; const s = removalOn(r.session_date);
         return `<div class="slot"><span><b>${shortDate(r.session_date)} · <span class="t">about ${fmtTime(r.offered_min)}</span></b><span class="muted">${esc(LOC(r.location_id).name)}${s ? ' · ' + money(s.price) : ''}</span></span>
-        <button class="btn sm" data-rpick="${i}">Choose</button></div>`; }).join('') || `<p>No removal spots in the next 3 weeks. Text Matt on ${MATT}.</p>`}</div></div><div id="rconf"></div>`}
-    <h1>Changeover</h1>
+        <button class="btn sm" data-rpick="${i}">Choose</button></div>`; }).join('') || `<p>No removal spots in the next 3 weeks. Text Matt on ${MATT}.</p>`}</div></div><div id="rconf"></div>`}`;
+  wireCancel();
+  document.querySelectorAll('[data-rpick]').forEach(b => b.onclick = () => confirmRemoval(S.rAvail[+b.dataset.rpick]));
+  document.querySelectorAll('[data-rloc]').forEach(b => b.onclick = () => { S.loc = b.dataset.rloc; viewRem(); });
+}
+
+function viewMore() {
+  const today = nzToday(), req = S.requests.find(x => x.status === 'requested' || x.status === 'accepted');
+  $('view').innerHTML = `<h1>Changeover</h1>
     ${req ? `<div class="card"><h2>Changeover requested</h2><p>${esc(req.vehicle_year)} ${esc(req.vehicle_make)} ${esc(req.vehicle_model)} · ${esc(req.vehicle_rego)}</p><p><span class="pill warn">${req.status === 'accepted' ? 'Accepted — Matt will confirm a time' : 'Waiting for Matt'}</span></p></div>`
       : `<div class="card"><h2>Move it to another vehicle</h2><p class="muted">Matt comes to you for this. Tell him about the vehicle and when suits, and he will be in touch with a time. $290 standard, $350 for push-button start, hybrid, EV or European.</p>
       <form id="chF"><div class="facts"><div><label class="f" for="vRego">Plate</label><input id="vRego" maxlength="6" autocapitalize="characters"></div><div><label class="f" for="vYear">Year</label><input id="vYear" inputmode="numeric" maxlength="4"></div>
@@ -1672,7 +1680,6 @@ function viewMore() {
   wireCallout();
   wireCancel();
   document.querySelectorAll('[data-rpick]').forEach(b => b.onclick = () => confirmRemoval(S.rAvail[+b.dataset.rpick]));
-  document.querySelectorAll('[data-rloc]').forEach(b => b.onclick = () => { S.loc = b.dataset.rloc; viewMore(); });
   if ($('chF')) $('chF').onsubmit = async ev => {
     ev.preventDefault();
     const v = { rego: $('vRego').value, year: $('vYear').value, make: $('vMake').value, model: $('vModel').value, startType: $('vStart').value, fuel: $('vFuel').value };
