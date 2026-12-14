@@ -766,6 +766,10 @@ async function start0() {
     // the link Matt sends for the training form opens straight on the checklist
     const toTrain = qs.has('training') && (S.trainStatus || {}).required;
     if (toTrain) S.tab = 'help';
+    // invite links from Matt open straight on the booking they were sent for
+    const goTo = qs.get('go');
+    if (!toTrain && goTo === 'rem') S.tab = 'rem';
+    if (!toTrain && goTo === 'svc') { S.tab = 'book'; S.svc = 'service'; }
     render();
     if (toTrain) setTimeout(() => $('trCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
   } catch (e) { renderLogin(errMsg(e)); }
@@ -1848,6 +1852,14 @@ function viewMe() {
       <form id="lvF"><label class="f" for="lv">Date of last violation (from the NZTA email)</label><input id="lv" type="date" max="${nzToday()}" value="${esc(S.me.last_violation_date || '')}"><div id="lvOut" class="note" hidden></div><div id="lvErr" class="note bad" hidden></div><button class="btn brand">Save</button></form>
       <details style="margin-top:10px"><summary class="muted">NZTA gave me an actual date to apply instead</summary>
       <form id="adF"><label class="f" for="ad">Date you can next apply</label><input id="ad" type="date" value="${esc(S.me.apply_date || '')}"><div id="adErr" class="note bad" hidden></div><button class="btn">Save date</button></form></details></div>
+    <div class="card"><h2>Send proof of a date</h2>
+      <p class="muted">Got an NZTA email or letter with a date on it? Send us a screenshot, or email it to waikatointerlocks@gmail.com. Matt checks it before anything changes on your record.</p>
+      <form id="pfA"><label class="f" for="pfAd">Apply date on the NZTA email</label><input id="pfAd" type="date">
+        <label class="f" for="pfAs">Screenshot of the email or letter</label><input id="pfAs" type="file" accept="image/*">
+        <div id="pfAErr" class="note bad" hidden></div><button class="btn">Send apply date to Matt</button></form>
+      <form id="pfS" style="margin-top:14px"><label class="f" for="pfSd">Subsidy approval date on the NZTA letter</label><input id="pfSd" type="date">
+        <label class="f" for="pfSs">Screenshot of the approval letter</label><input id="pfSs" type="file" accept="image/*">
+        <div id="pfSErr" class="note bad" hidden></div><button class="btn">Send subsidy proof to Matt</button></form></div>
     <div class="card"><h2>Reminders</h2><p class="muted">We email you about your bookings and when your service is due.</p>
       <label class="chk"><input type="checkbox" id="smsOn" ${S.me.sms_reminders ? 'checked' : ''}> Also text me on the morning of each booking</label>
       ${S.me.email ? '' : '<p class="muted">We have no email for you, so we text you anyway.</p>'}</div>
@@ -1911,6 +1923,30 @@ function viewMe() {
     if (error) return toast(errMsg(error), true);
     reload('Apply date saved');
   };
+  wireProofForms();
+}
+
+// Customer sends proof of an apply date or subsidy. Matt checks it on the run sheet before anything changes.
+function wireProofForms() {
+  const send = async (kind, dateId, fileId, errId, btn) => {
+    const err = $(errId); err.hidden = true;
+    const date = $(dateId).value, f = $(fileId).files[0];
+    if (!date) { err.textContent = 'Enter the date from the email or letter'; err.hidden = false; return; }
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      let shot = null;
+      if (f) {
+        shot = `${S.user.id}/claim-${kind}-${Date.now()}.jpg`;
+        const { error: ue } = await withTimeout(db.storage.from('licences').upload(shot, await shrink(f), { contentType: 'image/jpeg' }), 60000, 'Uploading the screenshot');
+        if (ue) throw ue;
+      }
+      const { error } = await db.from('date_claims').insert({ customer_id: S.me.id, kind, claimed_date: date, screenshot: shot });
+      if (error) throw error;
+      reload('Sent. Matt will check it and confirm.');
+    } catch (e) { err.textContent = errMsg(e); err.hidden = false; btn.disabled = false; btn.textContent = kind === 'apply' ? 'Send apply date to Matt' : 'Send subsidy proof to Matt'; }
+  };
+  if ($('pfA')) $('pfA').onsubmit = ev => { ev.preventDefault(); send('apply', 'pfAd', 'pfAs', 'pfAErr', ev.submitter || $('pfA').querySelector('button')); };
+  if ($('pfS')) $('pfS').onsubmit = ev => { ev.preventDefault(); send('subsidy', 'pfSd', 'pfSs', 'pfSErr', ev.submitter || $('pfS').querySelector('button')); };
 }
 
 db.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' && !S.me && !S.starting && !new URLSearchParams(location.search).get('pay') && !new URLSearchParams(location.search).has('new') && !new URLSearchParams(location.search).has('help')) { S.starting = true; setTimeout(() => start().finally(() => S.starting = false), 0); } });
