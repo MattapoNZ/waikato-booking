@@ -1593,11 +1593,18 @@ function confirmBook(r, svcFor) {
 }
 
 // ---------- call-out request: Matt comes to you. A request only; he confirms the time and the price. ----------
+// Notes shown on the removal and call-out pages
+function removalNotesHtml() {
+  return `<div class="note" style="margin-top:8px"><b>Locked out?</b> The device may need a service unlock code. Call Dräger on <a href="tel:0800372437">0800 372 437</a>.</div>
+    <div class="note" style="margin-top:8px"><b>Back rental</b> If back rental is due, it has to be paid at removal, unless an arrangement has been made with Dräger directly.</div>
+    <p class="muted" style="margin-top:8px">Pricing is on Dräger's <a href="${FEES_URL}" target="_blank" rel="noopener">schedule of fees and charges</a>. A per-kilometre charge may also apply, depending on the address.</p>`;
+}
 function calloutHtml() {
   if (!S.callouts) return '';   // not switched on yet
   const open = S.callouts.find(x => x.status === 'requested'), last = S.callouts.find(x => x.status === 'accepted' || x.status === 'declined');
-  const about = `<p class="muted">Can't get to a session? Matt can come to you. <b>Call-outs cost extra, from $60</b> on top of the service itself. The price depends on where you are and when he can fit it in. Outside Hamilton, Cambridge or Morrinsville costs more.</p>
-      <p class="muted">He fits call-outs around the times he is already out on the road, mostly Tuesdays and Thursdays. Mondays, Wednesdays and Fridays are harder, but you can still ask.</p>`;
+  const about = `<p class="muted">Can't get to a session? Matt can come to you. Call-outs cost extra on top of the service itself. Check the <a href="${FEES_URL}" target="_blank" rel="noopener">schedule of fees and charges</a> for the call-out charge. Each one is worked out case by case, and the price depends on where you are and when he can fit it in. Outside Hamilton, Cambridge or Morrinsville costs more.</p>
+      <p class="muted">He fits call-outs around the times he is already out on the road, mostly Tuesdays and Thursdays. Mondays, Wednesdays and Fridays are harder, but you can still ask.</p>
+      ${removalNotesHtml()}`;
   const lastBox = !last ? '' : `<div class="note ${last.status === 'accepted' ? 'ok' : 'bad'}"><b>${last.status === 'accepted' ? 'Matt can do your call-out' : 'Matt could not fit your call-out in'}</b> (${esc(last.address)})${last.reply ? `<br>${esc(last.reply)}` : ''}</div>`;
   if (open) return `<h1>Call-out</h1><div class="card"><h2>Call-out requested</h2><p><b>${esc(open.address)}</b></p><p>${esc(open.reason)}</p><p class="muted">When suits: ${esc(open.when_suits)}</p>
       <p><span class="pill warn">Waiting for Matt</span></p><div class="note"><b>Not booked yet.</b> Matt will get back to you with a time and the price.</div>
@@ -1606,6 +1613,13 @@ function calloutHtml() {
       <form id="coF"><label class="f" for="coAddr">Where will the vehicle be? (full address, with the town)</label><input id="coAddr" autocomplete="street-address" maxlength="200" placeholder="12 Example Road, Te Awamutu">
         <label class="f" for="coWhy">What do you need done?</label><textarea id="coWhy" rows="2" maxlength="500" placeholder="e.g. monthly service, the car won't start"></textarea>
         <label class="f" for="coWhen">What days and times suit?</label><input id="coWhen" maxlength="200" placeholder="e.g. Tuesday or Thursday after 1pm">
+        <label class="chk" style="margin-top:8px"><input type="checkbox" id="coRem"> This is for a removal (the interlock is coming out)</label>
+        <div id="coRemBox" hidden style="margin-top:6px">
+          <label class="f" for="coRk">Removal approval</label>
+          <select id="coRk"><option value="auth">I have a temporary removal approval (NZTA number)</option><option value="licence">I have a zero alcohol licence (photo)</option></select>
+          <div id="coRkAuth"><label class="f" for="coRef">NZTA temporary removal approval number</label><input id="coRef" autocomplete="off"></div>
+          <div id="coRkLic" hidden><label class="f" for="coLic">Photo of your zero alcohol licence</label><input id="coLic" type="file" accept="image/*"></div>
+        </div>
         <div class="note"><b>This is a request, not a booking.</b> Matt will reply with a time and the price before anything is locked in.</div>
         <div id="coErr" class="note bad" hidden></div><button class="btn brand">Send call-out request</button></form></div>`;
 }
@@ -1616,6 +1630,10 @@ function wireCallout() {
     if (error) { b.disabled = false; return toast(errMsg(error), true); }
     reload('Request withdrawn');
   };
+  if ($('coRem')) {
+    const sync = () => { $('coRemBox').hidden = !$('coRem').checked; $('coRkAuth').hidden = $('coRk').value !== 'auth'; $('coRkLic').hidden = $('coRk').value !== 'licence'; };
+    $('coRem').onchange = sync; $('coRk').onchange = sync;
+  }
   if ($('coF')) $('coF').onsubmit = async ev => {
     ev.preventDefault();
     const p = { address: $('coAddr').value.trim(), reason: $('coWhy').value.trim(), when: $('coWhen').value.trim() };
@@ -1624,8 +1642,24 @@ function wireCallout() {
     if (p.reason.length < 3) return say('Tell Matt what you need done.');
     if (p.when.length < 2) return say('Tell Matt what days or times suit.');
     const btn = $('coF').querySelector('button'); btn.disabled = true;
+    if ($('coRem').checked) {
+      p.removal_kind = $('coRk').value;
+      if (p.removal_kind === 'auth') {
+        p.nzta_ref = $('coRef').value.trim();
+        if (p.nzta_ref.length < 3) { btn.disabled = false; return say('Enter the NZTA approval number.'); }
+      } else {
+        const f = $('coLic').files[0];
+        if (!f) { btn.disabled = false; return say('Add a photo of your zero alcohol licence.'); }
+        btn.textContent = 'Uploading photo…';
+        const path = `${S.user.id}/callout-${Date.now()}.jpg`;
+        const { error: ue } = await withTimeout(db.storage.from('licences').upload(path, await shrink(f), { contentType: 'image/jpeg' }), 60000, 'Uploading the photo');
+        if (ue) { btn.disabled = false; btn.textContent = 'Send call-out request'; return say(errMsg(ue)); }
+        p.licence_photo = path;
+      }
+    }
+    btn.textContent = 'Sending…';
     const { error } = await db.rpc('request_callout', { p });
-    if (error) { btn.disabled = false; return say(errMsg(error)); }
+    if (error) { btn.disabled = false; btn.textContent = 'Send call-out request'; return say(errMsg(error)); }
     reload('Request sent. Matt will be in touch with a time and price.');
   };
 }
@@ -1752,6 +1786,7 @@ function confirmRemoval(r) {
   };
   $('rconf').innerHTML = `<div class="card" id="rc"><h2>Removal</h2><div class="big">${longDate(r.session_date)}</div>
     <div class="big t" style="color:var(--brand)">about ${fmtTime(r.offered_min)}</div><p><b>${esc(l.name)}</b><br>${mapLink(l)}</p><p><b>${money(s ? s.price : 110)}</b></p>
+    ${removalNotesHtml()}
     <p class="muted">How are you covering the removal? Pick one.</p>
     <button class="btn ghost" data-opt="ref" style="width:100%;margin-bottom:6px">I have a temporary removal approval</button>
     <button class="btn ghost" data-opt="lic" style="width:100%;margin-bottom:6px">I have a zero alcohol licence</button>
