@@ -1298,20 +1298,23 @@ function renderSide() {
     $('plBox').innerHTML = `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap">$<input id="plAmt" type="number" inputmode="decimal" step="0.01" min="1" value="${total.toFixed(2)}" style="width:110px" aria-label="Amount to request"></div>
       <div style="margin-top:6px"><label class="label" for="plEm">Send to email</label><input id="plEm" type="email" autocapitalize="off" value="${esc(c.email || '')}"></div>
       <div style="margin-top:6px"><label class="label" for="plMb">or text to mobile</label><input id="plMb" type="tel" inputmode="tel" value="${esc(c.mobile || '')}"></div>
-      <div class="empty" style="margin-top:4px">Change these if someone else is paying. Email is used if both are filled in. They get a link to pay by card (2.5% card fee added online). It shows as paid here once they pay.</div>
-      <div style="display:flex;gap:6px;margin-top:8px"><button class="btn brand" id="plGo" style="flex:1">Send pay link</button><button class="chip" id="plNo">✕</button></div>`;
+      <div class="empty" style="margin-top:4px">Change these if someone else is paying. Pick text or email; each sends to the box it is next to. They get a link to pay by card (2.5% card fee added online). It shows as paid here once they pay.</div>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn brand" id="plText" style="flex:1">Send by text</button><button class="btn brand" id="plMail" style="flex:1">Send by email</button><button class="chip" id="plNo">✕</button></div>`;
     $('plNo').onclick = () => renderSide();
-    $('plGo').onclick = async () => {
+    const plSend = async via => {
       const amt = parseFloat($('plAmt').value);
       if (!(amt > 0)) return toast('Enter an amount', true);
-      const em = $('plEm').value.trim(), mb = $('plMb').value.trim();
-      if (!em && !mb) return toast('Enter an email or mobile to send to', true);
-      $('plGo').disabled = true;
+      const em = via === 'email' ? $('plEm').value.trim() : '', mb = via === 'sms' ? $('plMb').value.trim() : '';
+      if (via === 'email' && !em) return toast('Enter an email address', true);
+      if (via === 'sms' && !mb) return toast('Enter a mobile number', true);
+      $('plText').disabled = $('plMail').disabled = true;
       const { data, error } = await db.rpc('send_bill_to', { p_customer: b.customer_id, p_booking: b.id, p_amount_cents: Math.round(amt * 100), p_description: mainName(b) + ', ' + longDate(b.session_date), p_email: em || null, p_mobile: mb || null });
-      if (error) { $('plGo').disabled = false; return toast(errMsg(error), true); }
+      if (error) { $('plText').disabled = $('plMail').disabled = false; return toast(errMsg(error), true); }
       toast('Pay link sent by ' + (data?.via === 'sms' ? 'text' : 'email'));
       backToRun();
     };
+    $('plText').onclick = () => plSend('sms');
+    $('plMail').onclick = () => plSend('email');
   };
   const ucr = $('useCr'); if (ucr) ucr.onchange = () => { S.useCredit = ucr.checked; renderSide(); };
   const cro = $('crOpen'); if (cro) cro.onclick = () => { cro.remove(); creditPanel($('crBox'), b.customer_id, () => renderSide()); };
@@ -1962,10 +1965,35 @@ async function loadChangeovers() {
   const { data, error } = await db.from('service_requests').select('*, customer:customers(id,first_name,last_name,mobile,email)').in('kind', REQ_KINDS).neq('status', 'declined').order('created_at', { ascending: false }).limit(60);
   if (error) { $('ccount').textContent = errMsg(error); $('clist').innerHTML = ''; return; }
   S.changeovers = data;
-  $('ccount').textContent = 'Changeovers, reinstalls and installs customers have asked for in the app. Accept, then set the time you can get there.';
-  $('clist').innerHTML = data.map(r => `<div class="item" data-chg="${r.id}"><span><b>${esc(fullName(r.customer || {}))}</b> <span class="pill p-${r.status === 'requested' ? 'pencilled' : 'completed'}">${r.status === 'requested' ? 'New' : r.status === 'accepted' ? 'Accepted' : esc(r.status)}</span><br><span class="empty">${REQ_LABEL[r.kind] || 'Request'} · ${esc(r.vehicle_year || '')} ${esc(r.vehicle_make || '')} ${esc(r.vehicle_model || '')} · ${esc(r.vehicle_rego || '')}</span><br><span class="empty">${esc(r.site_address || '')}</span></span>
+  const { data: cl } = await db.from('date_claims').select('*, customer:customers(id,first_name,last_name,mobile,email)').eq('status', 'pending').order('created_at', { ascending: false }).limit(60);
+  S.claims = cl || [];
+  $('ccount').textContent = 'Changeovers, reinstalls and installs customers have asked for in the app, and apply date or subsidy proof to check. Accept, then set the time you can get there.';
+  $('clist').innerHTML = S.claims.map(c => `<div class="item" data-claim="${c.id}"><span><b>${esc(fullName(c.customer || {}))}</b> <span class="pill p-pencilled">Check</span> ${c.kind === 'apply' ? 'Apply date' : 'Subsidy'} ${longDate(c.claimed_date)}</span>
+    <span class="empty" style="text-align:right">${billDay(c.created_at)}</span></div>`).join('') + data.map(r => `<div class="item" data-chg="${r.id}"><span><b>${esc(fullName(r.customer || {}))}</b> <span class="pill p-${r.status === 'requested' ? 'pencilled' : 'completed'}">${r.status === 'requested' ? 'New' : r.status === 'accepted' ? 'Accepted' : esc(r.status)}</span><br><span class="empty">${REQ_LABEL[r.kind] || 'Request'} · ${esc(r.vehicle_year || '')} ${esc(r.vehicle_make || '')} ${esc(r.vehicle_model || '')} · ${esc(r.vehicle_rego || '')}</span><br><span class="empty">${esc(r.site_address || '')}</span></span>
     <span class="empty" style="text-align:right">${billDay(r.created_at)}</span></div>`).join('') || '<div class="empty">No requests</div>';
+  $('clist').querySelectorAll('[data-claim]').forEach(it => it.onclick = () => showClaim(S.claims.find(c => c.id === it.dataset.claim)));
   $('clist').querySelectorAll('[data-chg]').forEach(it => it.onclick = () => { editChangeover(S.changeovers.find(r => r.id === it.dataset.chg)); if (matchMedia('(max-width:960px)').matches) setTimeout(() => $('cside')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
+}
+// Staff check a date or subsidy claim sent from the customer app. Approving copies the date onto the customer record.
+async function showClaim(c) {
+  const cust = c.customer || {};
+  let shot = '';
+  if (c.screenshot) {
+    const { data: su } = await db.storage.from('licences').createSignedUrl(c.screenshot, 600);
+    if (su) shot = `<a href="${su.signedUrl}" target="_blank" rel="noopener"><img src="${su.signedUrl}" alt="Screenshot from the customer" style="max-width:100%;border-radius:8px;border:1px solid var(--line);margin-top:8px"></a>`;
+  }
+  $('cside').innerHTML = `<h2>${c.kind === 'apply' ? 'Apply date' : 'Subsidy'} claim: ${esc(fullName(cust))}</h2>
+    <div class="empty">Sent ${billDay(c.created_at)} · customer says <b>${longDate(c.claimed_date)}</b></div>
+    ${shot || '<div class="empty">No screenshot sent. Check with them before approving.</div>'}
+    <div class="grid2" style="margin-top:10px"><button class="btn brand" id="clOk">${c.kind === 'apply' ? 'Approve: set apply date' : 'Approve: set subsidy'}</button><button class="btn ghost" id="clNo">Not right, reject</button></div>
+    <div class="empty" style="margin-top:6px">Nothing changes on their record until you approve.</div>`;
+  const decide = async approve => {
+    const { error } = await db.rpc('staff_decide_claim', { p_id: c.id, p_approve: approve });
+    if (error) return toast(errMsg(error), true);
+    toast(approve ? 'Approved' : 'Rejected'); $('cside').innerHTML = ''; loadChangeovers();
+  };
+  $('clOk').onclick = () => decide(true);
+  $('clNo').onclick = () => decide(false);
 }
 async function editChangeover(r) {
   const c = r.customer || {}, open = r.status === 'requested';
@@ -2445,6 +2473,8 @@ function editCustomer(c, target = 'cside', after = renderCustomers) {
     <h2>${esc(fullName(c))}</h2><div class="empty">${esc(c.mobile || '')} · ${esc(c.email || '')}</div>
     <div class="empty">Pays now: <b>${m ? esc(m.name) + ' ' + money(m.price) : '—'}</b></div>
     <div style="margin-top:8px;display:flex;gap:6px"><button class="btn" id="nsOpen" style="flex:1">+ New sale</button><button class="btn ghost" id="actOpen" style="flex:2">Activity — sign-ins, devices, changes and messages</button></div>
+    <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost" id="invRem" style="flex:1">Invite to book a removal</button><button class="btn ghost" id="invSvc" style="flex:1">Invite to book a service</button></div>
+    <div id="invBox"></div>
     <div id="nsBox"></div>
     <div id="owBox"></div>
     <div id="bkBox" style="margin-top:8px"></div>
@@ -2476,6 +2506,26 @@ function editCustomer(c, target = 'cside', after = renderCustomers) {
   loadVehicles(c);
   custBookings($('bkBox'), c);
   owingPanel($('owBox'), c);
+  const sendInvite = (go, label) => {
+    $('invBox').innerHTML = `<div class="card" style="margin-top:8px"><b>${label}</b>
+      <div class="empty" style="margin-top:4px">Sends a link to the booking app. ${esc(fullName(c))} signs in and lands on ${go === 'rem' ? 'the removal page' : 'booking a service'}.</div>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn brand" id="invText" style="flex:1" ${c.mobile ? '' : 'disabled'}>Send by text</button><button class="btn brand" id="invMail" style="flex:1" ${c.email ? '' : 'disabled'}>Send by email</button><button class="chip" id="invNo">✕</button></div></div>`;
+    $('invNo').onclick = () => { $('invBox').innerHTML = ''; };
+    const link = `https://book.waikatointerlocks.co.nz/?go=${go}`;
+    const msg = `Hi ${c.first_name || 'there'}, Matt from Waikato Interlocks. ${go === 'rem' ? 'Book your removal' : 'Book your service'} here: ${link}`;
+    $('invText').onclick = async () => {
+      const { error } = await db.rpc('staff_text_customer', { p_customer: c.id, p_body: msg });
+      if (error) return toast(errMsg(error), true);
+      toast('Invite texted'); $('invBox').innerHTML = '';
+    };
+    $('invMail').onclick = async () => {
+      const { error } = await db.rpc('staff_email_customer', { p_customer: c.id, p_subject: 'Book with Waikato Interlocks', p_body: msg });
+      if (error) return toast(errMsg(error), true);
+      toast('Invite emailed'); $('invBox').innerHTML = '';
+    };
+  };
+  $('invRem').onclick = () => sendInvite('rem', 'Invite to book a removal');
+  $('invSvc').onclick = () => sendInvite('svc', 'Invite to book a service');
   $('nsOpen').onclick = () => {
     if ($('nsF')) { $('nsBox').innerHTML = ''; return; }
     const home = locations.some(l => l.id === c.home_location_id) ? c.home_location_id : 'mobile';
