@@ -779,10 +779,12 @@ async function loadSessions() {
   await loadBookings();
 }
 async function loadBookings(noLock) {
+  const want = S.date;   // the day this load is for; a slower earlier load must not overwrite a newer day's list
   const { data, error } = await db.from('bookings')
     .select('*, customer:customers(*)')
-    .eq('session_date', S.date).neq('status', 'cancelled').order('start_min');
+    .eq('session_date', want).neq('status', 'cancelled').order('start_min');
   if (error) return toast(errMsg(error), true);
+  if (want !== S.date) return;
   const ids = data.map(b => b.id);
   let pays = [];
   if (ids.length) { const r = await db.from('payments').select('*').in('booking_id', ids); pays = r.data || []; }
@@ -796,6 +798,7 @@ async function loadBookings(noLock) {
   const cids = [...new Set(data.map(b => b.customer_id))]; let bills = [];
   if (cids.length) { const r = await db.from('bills').select('id,customer_id,booking_id,description,amount_cents,status,sent_via,created_at').in('customer_id', cids).neq('status', 'cancelled'); bills = r.data || []; }
   data.forEach(b => { b.bill = bills.find(x => x.booking_id === b.id); b.owing = bills.filter(x => x.customer_id === b.customer_id && x.status === 'sent' && x.booking_id !== b.id); });
+  if (want !== S.date) return;   // Matt has picked another day while this was loading
   S.bookings = data;
   await loadCredits(cids);
   await loadPriceReqs();
@@ -956,7 +959,7 @@ function renderRun() {
          <button class="btn">Add session</button></form>
        <label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:.9rem"><input type="checkbox" id="adRO" checked> Customers can only request this day in the app (you confirm each one)</label></details></div>
    <aside class="panel side" id="side"></aside></div>`;
-  document.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => { S.date = b.dataset.d; S.sel = null; await loadBookings(); renderRun(); });
+  document.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => { S.date = b.dataset.d; S.sel = null; await loadBookings(); if (S.date === b.dataset.d) renderRun(); });
   $('anyDay').onchange = async () => { const v = $('anyDay').value; if (!v) return; S.date = v; S.picked = v; S.sel = null; await loadSessions(); renderRun(); };
   if ($('adF')) $('adF').onsubmit = async e => {
     e.preventDefault();
