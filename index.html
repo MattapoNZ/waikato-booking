@@ -2483,7 +2483,7 @@ function editCustomer(c, target = 'cside', after = renderCustomers) {
     <h2>${esc(fullName(c))}</h2><div class="empty">${esc(c.mobile || '')} · ${esc(c.email || '')}</div>
     <div class="empty">Pays now: <b>${m ? esc(m.name) + ' ' + money(m.price) : '—'}</b></div>
     <div style="margin-top:8px;display:flex;gap:6px"><button class="btn" id="nsOpen" style="flex:1">+ New sale</button><button class="btn ghost" id="actOpen" style="flex:2">Activity — sign-ins, devices, changes and messages</button></div>
-    <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost" id="invRem" style="flex:1">Invite to book a removal</button><button class="btn ghost" id="invSvc" style="flex:1">Invite to book a service</button></div>
+    <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost" id="invRem" style="flex:1">Invite to book a removal</button><button class="btn ghost" id="invSvc" style="flex:1">Invite to book a service</button><button class="btn ghost" id="invForm" style="flex:1">Send unauthorised removal form</button></div>
     <div id="invBox"></div>
     <div id="nsBox"></div>
     <div id="owBox"></div>
@@ -2536,6 +2536,13 @@ function editCustomer(c, target = 'cside', after = renderCustomers) {
   };
   $('invRem').onclick = () => sendInvite('rem', 'Invite to book a removal');
   $('invSvc').onclick = () => sendInvite('svc', 'Invite to book a service');
+  $('invForm').onclick = async () => {
+    if (!c.email) return toast('No email on file for this customer', true);
+    if (!confirm('Email ' + fullName(c) + ' a link to the unauthorised removal form at ' + c.email + '? The link works once.')) return;
+    const { error } = await db.rpc('form_link_create', { p_customer: c.id, p_form: 'unauth-removal' });
+    if (error) return toast(errMsg(error), true);
+    toast('Form link emailed');
+  };
   $('nsOpen').onclick = () => {
     if ($('nsF')) { $('nsBox').innerHTML = ''; return; }
     const home = locations.some(l => l.id === c.home_location_id) ? c.home_location_id : 'mobile';
