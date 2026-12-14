@@ -1730,27 +1730,55 @@ function viewMore() {
   };
 }
 
+const NZTA_TEMP_URL = 'https://nzta.govt.nz/driver-licences/driving-offences-and-penalties/alcohol-sentencing/alcohol-interlock-programme/request-to-temporarily-remove-alcohol-interlock-device';
 function confirmRemoval(r) {
-  const need = removalRequirements(eng(), r.session_date), s = removalOn(r.session_date), l = LOC(r.location_id);
-  $('rconf').innerHTML = `<div class="card" id="rc"><h2>${need.temporary ? 'Temporary removal' : 'Removal'}</h2><div class="big">${longDate(r.session_date)}</div>
+  const s = removalOn(r.session_date), l = LOC(r.location_id);
+  let opt = null;
+  const body = () => {
+    const b = $('rOptBody'), yes = $('rYes');
+    document.querySelectorAll('[data-opt]').forEach(o => o.classList.toggle('brand', o.dataset.opt === opt));
+    if (opt === 'ref') b.innerHTML = `<label class="f" for="rRef">NZTA temporary removal approval number</label><input id="rRef" autocomplete="off">
+      <label class="f" for="rNzta">Screenshot of the NZTA email (optional)</label><input id="rNzta" type="file" accept="image/*">
+      <p class="muted">No screenshot? Email the NZTA email to waikatointerlocks@gmail.com.</p>`;
+    else if (opt === 'lic') b.innerHTML = `<label class="f" for="rPhoto">Photo of your zero alcohol licence</label><input id="rPhoto" type="file" accept="image/*">`;
+    else if (opt === 'none') b.innerHTML = `<p>You need a temporary removal approval or your zero alcohol licence before the interlock can come out.</p>
+      <p><a href="${NZTA_TEMP_URL}" target="_blank" rel="noopener">How to get a temporary removal approval (NZTA)</a></p>`;
+    else b.innerHTML = '';
+    yes.disabled = !(opt === 'ref' || opt === 'lic');
+  };
+  $('rconf').innerHTML = `<div class="card" id="rc"><h2>Removal</h2><div class="big">${longDate(r.session_date)}</div>
     <div class="big t" style="color:var(--brand)">about ${fmtTime(r.offered_min)}</div><p><b>${esc(l.name)}</b><br>${mapLink(l)}</p><p><b>${money(s ? s.price : 110)}</b></p>
-    ${need.temporary ? `<label class="f" for="rRef">NZTA temporary removal approval number</label><input id="rRef" autocomplete="off">`
-                     : `<label class="f" for="rPhoto">Photo of your zero alcohol licence</label><input id="rPhoto" type="file" accept="image/*">`}
-    <div id="rErr" class="note bad" hidden></div><button class="btn" id="rYes">Send removal request</button><button class="btn ghost" id="rNo">Back</button></div>`;
+    <p class="muted">How are you covering the removal? Pick one.</p>
+    <button class="btn ghost" data-opt="ref" style="width:100%;margin-bottom:6px">I have a temporary removal approval</button>
+    <button class="btn ghost" data-opt="lic" style="width:100%;margin-bottom:6px">I have a zero alcohol licence</button>
+    <button class="btn ghost" data-opt="none" style="width:100%;margin-bottom:10px">I don't have either</button>
+    <div id="rOptBody"></div>
+    <div id="rErr" class="note bad" hidden></div><button class="btn" id="rYes" disabled>Send removal request</button><button class="btn ghost" id="rNo">Back</button></div>`;
   $('rc').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.querySelectorAll('[data-opt]').forEach(o => o.onclick = () => { opt = o.dataset.opt; $('rErr').hidden = true; body(); });
   $('rNo').onclick = () => { $('rconf').innerHTML = ''; };
   const fail = m => { $('rErr').textContent = m; $('rErr').hidden = false; $('rYes').disabled = false; $('rYes').textContent = 'Send removal request'; };
   $('rYes').onclick = async () => {
     $('rErr').hidden = true; $('rYes').disabled = true; const details = {};
     try {
-      if (need.temporary) { const ref = $('rRef').value.trim(); if (!ref) return fail('Enter the approval number NZTA gave you'); details.nztaApprovalRef = ref; }
-      else {
+      if (opt === 'ref') {
+        const ref = $('rRef').value.trim(); if (!ref) return fail('Enter the approval number NZTA gave you'); details.nztaApprovalRef = ref;
+        const sf = $('rNzta').files[0];
+        if (sf) {
+          $('rYes').textContent = 'Uploading screenshot…';
+          const spath = `${S.user.id}/nzta-${Date.now()}.jpg`;
+          const { error: serr } = await withTimeout(db.storage.from('licences').upload(spath, await shrink(sf), { contentType: 'image/jpeg' }), 60000, 'Uploading the screenshot');
+          if (serr) throw serr; details.nztaScreenshot = spath;
+        }
+      }
+      else if (opt === 'lic') {
         const f = $('rPhoto').files[0]; if (!f) return fail('Add a photo of your zero alcohol licence');
         $('rYes').textContent = 'Uploading photo…';
         const path = `${S.user.id}/${Date.now()}.jpg`;
         const { error } = await withTimeout(db.storage.from('licences').upload(path, await shrink(f), { contentType: 'image/jpeg' }), 60000, 'Uploading the photo');
         if (error) throw error; details.zeroAlcoholLicencePhoto = path;
       }
+      else return fail('Pick one of the options first');
       $('rYes').textContent = 'Sending…';
       const { error } = await db.rpc('book_next_slot', { p_location: r.location_id, p_date: r.session_date, p_service: 'rem', p_details: details });
       if (error) throw error;
