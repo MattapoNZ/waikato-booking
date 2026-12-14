@@ -1648,6 +1648,16 @@ function viewMore() {
         <label class="f" for="vAddr">Where will the vehicle be?</label><input id="vAddr" autocomplete="street-address" placeholder="Address">
         <label class="f" for="vWhen">What day and time suits?</label><input id="vWhen" placeholder="e.g. Friday morning">
         <div id="chErr" class="note bad" hidden></div><button class="btn brand">Send request</button></form></div>`}
+    <h1>Install</h1>
+    <div class="card"><h2>Request an install</h2>
+      <p class="muted">If you need an interlock fitted to a vehicle, tell Matt the vehicle and when suits. He will quote and be in touch.</p>
+      <form id="inF"><div class="facts"><div><label class="f" for="nRego">Plate</label><input id="nRego" maxlength="6" autocapitalize="characters"></div><div><label class="f" for="nYear">Year</label><input id="nYear" inputmode="numeric" maxlength="4"></div>
+        <div><label class="f" for="nMake">Make</label><input id="nMake" placeholder="Toyota"></div><div><label class="f" for="nModel">Model</label><input id="nModel" placeholder="Hilux"></div>
+        <div><label class="f" for="nStart">Start</label><select id="nStart"><option value="">Choose…</option><option value="key">Key</option><option value="push">Push button</option></select></div>
+        <div><label class="f" for="nFuel">Fuel</label><select id="nFuel"><option value="">Choose…</option><option value="petrol">Petrol</option><option value="diesel">Diesel</option><option value="hybrid">Hybrid</option><option value="ev">Electric</option></select></div></div>
+        <label class="f" for="nAddr">Where will the vehicle be?</label><input id="nAddr" autocomplete="street-address" placeholder="Address">
+        <label class="f" for="nWhen">What day and time suits?</label><input id="nWhen" placeholder="e.g. Friday morning">
+        <div id="inErr" class="note bad" hidden></div><button class="btn brand">Send install request</button></form></div>
     <h1>Reinstall</h1>
     <div class="card"><h2>Request a reinstall</h2>
       <p class="muted">If your interlock has been taken out and needs putting back in, tell Matt the vehicle and when suits. He will quote and be in touch.</p>
@@ -1689,6 +1699,25 @@ function viewMore() {
     const pushOrEv = $('iStart').value === 'push' || $('iFuel').value === 'ev' || $('iFuel').value === 'hybrid';
     const { error } = await db.rpc('request_reinstall', { p: { rego, make: $('iMake').value.trim(), model: $('iModel').value.trim(), year,
       startType: $('iStart').value, fuel: $('iFuel').value, siteAddress: $('iAddr').value.trim(), approxTime: $('iWhen').value.trim(), likelyInstall: pushOrEv ? 'complex' : 'standard' } });
+    if (error) return toast(errMsg(error), true);
+    reload('Request sent. Matt will quote and be in touch.');
+  };
+  if ($('inF')) $('inF').onsubmit = async ev => {
+    ev.preventDefault();
+    const rego = $('nRego').value.toUpperCase().replace(/\s+/g, ''), year = Number($('nYear').value), maxYear = Number((today || '2100').slice(0, 4)) + 1;
+    const errs = [];
+    if (!/^[A-Z0-9]{1,6}$/.test(rego)) errs.push('Enter the plate');
+    if (!$('nMake').value.trim()) errs.push('Enter the make');
+    if (!$('nModel').value.trim()) errs.push('Enter the model');
+    if (!(year >= 1980 && year <= maxYear)) errs.push('Enter the year');
+    if (!$('nStart').value) errs.push('Key or push-button start?');
+    if (!$('nFuel').value) errs.push('Choose the fuel type');
+    if (!$('nAddr').value.trim()) errs.push('Where is the vehicle?');
+    if (!$('nWhen').value.trim()) errs.push('What day and time suits?');
+    if (errs.length) { $('inErr').textContent = errs.join('. '); $('inErr').hidden = false; return; }
+    const pushOrEv = $('nStart').value === 'push' || $('nFuel').value === 'ev' || $('nFuel').value === 'hybrid';
+    const { error } = await db.rpc('request_install', { p: { rego, make: $('nMake').value.trim(), model: $('nModel').value.trim(), year,
+      startType: $('nStart').value, fuel: $('nFuel').value, siteAddress: $('nAddr').value.trim(), approxTime: $('nWhen').value.trim(), likelyInstall: pushOrEv ? 'complex' : 'standard' } });
     if (error) return toast(errMsg(error), true);
     reload('Request sent. Matt will quote and be in touch.');
   };
