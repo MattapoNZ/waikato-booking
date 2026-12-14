@@ -1952,6 +1952,7 @@ const SPOTS = [['cambridge', -37.8808164, 175.4632416], ['hamilton', -37.7750739
 const CO_ST = { requested: 'New', accepted: 'Accepted', declined: 'Declined', done: 'Done', cancelled: 'Withdrawn' };
 // ---------- changeover, reinstall and install requests (customers ask in the app; Matt arranges the time on site) ----------
 const REQ_KINDS = ['changeover', 'reinstall', 'install'];
+const nzTomorrow = today => { const d = new Date((today || nzToday()) + 'T12:00:00+13:00'); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); };
 const REQ_LABEL = { changeover: 'Changeover', reinstall: 'Reinstall', install: 'Install' };
 async function loadChangeovers() {
   const { data, error } = await db.from('service_requests').select('*, customer:customers(id,first_name,last_name,mobile,email)').in('kind', REQ_KINDS).neq('status', 'declined').order('created_at', { ascending: false }).limit(60);
@@ -1975,6 +1976,11 @@ async function editChangeover(r) {
     <div class="label" style="margin-top:12px">Their bookings from today</div>${upHtml}
     <div class="label" style="margin-top:12px">Time you can get there</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input id="chgTime" value="${esc(r.agreed_time || '')}" placeholder="e.g. Tue 14 Dec, 3:30pm, 1 hour after Hamilton" style="flex:1 1 220px"><button class="btn ghost" id="chgSaveTime">Save time</button></div>
+    ${r.status === 'accepted' ? `<div class="label" style="margin-top:12px">Book it into Mobile</div>
+      ${r.booking_id ? `<div class="empty">Booked into Mobile. Check the Schedule for Mobile on that day.</div>` : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <input id="chgDate" type="date" value="${nzTomorrow(today)}" style="flex:1 1 150px"><input id="chgClock" type="time" step="300" value="14:00" style="flex:1 1 110px"></div>
+        <div class="empty" style="margin-top:4px">Changeovers take 2 hours. Check the bookings above before you lock it in.</div>
+        <button class="btn brand" id="chgBook" style="width:100%;margin-top:8px">Book into Mobile</button>`}` : ''}
     <div style="display:flex;gap:6px;margin-top:12px">${open ? '<button class="btn brand" id="chgAccept" style="flex:1">Accept</button><button class="btn ghost" id="chgDecline" style="flex:1">Decline</button>' : `<span class="empty">${esc(r.status)}</span>`}</div>
     <div id="chgMsg" class="note bad" hidden style="margin-top:8px"></div>`;
   const fail = m => { const e = $('chgMsg'); e.textContent = m; e.hidden = false; };
@@ -1985,6 +1991,21 @@ async function editChangeover(r) {
   };
   const ac = $('chgAccept'); if (ac) ac.onclick = () => setStatus('accepted');
   const dc = $('chgDecline'); if (dc) dc.onclick = () => setStatus('declined');
+  const bk = $('chgBook');
+  if (bk) bk.onclick = async () => {
+    const date = $('chgDate').value, clock = $('chgClock').value;
+    if (!date || !clock) return fail('Pick the day and the time');
+    if (date < today) return fail('That day has already gone');
+    const start = hmOf(clock), svc = SVC('chg'), price = (r.likely_install === 'complex' ? (svc.priceComplex || svc.price) : svc.price);
+    bk.disabled = true;
+    const { data: nb, error } = await db.from('bookings').insert({ customer_id: c.id, service_id: 'chg', location_id: 'mobile', session_date: date, start_min: start,
+      duration_mins: 120, kind: 'service', status: 'confirmed', source: 'staff', price_cents: price * 100, time_locked: false,
+      details: { changeover: true, requestId: r.id, vehicle: `${r.vehicle_year || ''} ${r.vehicle_make || ''} ${r.vehicle_model || ''} ${r.vehicle_rego || ''}`.trim(), place: r.site_address || null, locked: false } }).select().single();
+    if (error) { bk.disabled = false; return fail(errMsg(error)); }
+    const { error: e2 } = await db.from('service_requests').update({ status: 'booked', booking_id: nb.id, agreed_time: `${longDate(date)} ${fmtTime(start)}` }).eq('id', r.id);
+    if (e2) return fail(errMsg(e2));
+    toast('Booked into Mobile'); loadChangeovers();
+  };
   $('chgSaveTime').onclick = async () => {
     const { error } = await db.from('service_requests').update({ agreed_time: $('chgTime').value.trim() || null }).eq('id', r.id);
     if (error) return fail(errMsg(error));
