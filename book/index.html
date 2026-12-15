@@ -659,7 +659,7 @@ function renderEnquiry() {
   const f = (id, label, attrs = '') => `<div><label class="f" for="${id}">${label}</label><input id="${id}" ${attrs}></div>`;
   const sel = (id, label, opts) => `<div><label class="f" for="${id}">${label}</label><select id="${id}"><option value="">Choose…</option>${opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>`;
   const ph = (id, label) => `<label class="f" for="${id}">${label}</label><input id="${id}" type="file" accept="image/*,application/pdf">`;
-  $('app').innerHTML = `<h1>Waikato Interlocks</h1><p class="muted">Getting a Dräger alcohol interlock fitted? Fill this in and Matt will be in touch to sort a time. It takes about five minutes. Have your licence and vehicle details handy.</p>
+  $('app').innerHTML = `<h1>Waikato Interlocks</h1><p class="muted">Getting a Dräger alcohol interlock fitted? Fill this in and Matt will be in touch to sort a time. It takes about five minutes. Have your licence and number plate handy.</p>
     <form id="enF"><div class="card"><h2>About you</h2>
       <div class="facts">${f('enFn', 'First name', 'autocomplete="given-name" required')}${f('enLn', 'Last name', 'autocomplete="family-name" required')}</div>
       ${f('enMn', 'Middle names (as on your licence)', 'autocomplete="additional-name"')}
@@ -670,10 +670,9 @@ function renderEnquiry() {
       ${f('enStr', 'Street address', 'autocomplete="address-line1"')}
       <div class="facts">${f('enSub', 'Suburb', 'autocomplete="address-level3"')}${f('enCity', 'Town or city', 'autocomplete="address-level2"')}${f('enPc', 'Postcode', 'inputmode="numeric" maxlength="4" autocomplete="postal-code"')}</div></div>
     <div class="card"><h2>The vehicle</h2>
-      <div class="facts">${f('enRe', 'Plate', 'maxlength="6" autocapitalize="characters"')}${f('enYr', 'Year', 'inputmode="numeric" maxlength="4"')}${f('enMk', 'Make', 'placeholder="Toyota"')}${f('enMd', 'Model', 'placeholder="Hilux"')}
+      <div class="facts">${f('enRe', 'Plate', 'maxlength="6" autocapitalize="characters"')}
         ${sel('enSt', 'Start', [['key', 'Key'], ['push', 'Push button']])}
         ${sel('enFu', 'Fuel', [['petrol', 'Petrol'], ['diesel', 'Diesel'], ['hybrid', 'Hybrid'], ['ev', 'Electric']])}</div>
-      ${f('enVin', 'VIN (optional, on the registration label or papers)', 'maxlength="17" autocapitalize="characters"')}
       ${sel('enOw', 'Are you the registered owner of this vehicle?', [['yes', 'Yes'], ['no', 'No']])}
       <div id="enOwNo" hidden>${f('enOc', 'Whose is it, and do they agree to the interlock being fitted?', 'maxlength="120" placeholder="e.g. my partner, yes"')}
         <p class="muted">Dräger needs the owner's consent to fit it.</p></div>
@@ -682,9 +681,8 @@ function renderEnquiry() {
     <div class="card"><h2>Your licence</h2>
       ${sel('enHl', 'Do you have your alcohol interlock licence yet?', [['yes', 'Yes, I have it'], ['no', 'Not yet']])}
       <div id="enYes" hidden>
-        <div class="facts">${f('enLn2', 'Licence number', 'autocapitalize="characters" maxlength="8" placeholder="AB123456"')}${f('enLv', 'Version', 'inputmode="numeric" maxlength="3" placeholder="123"')}</div>
-        ${ph('enP1', 'Photo of the front of your licence (needed)')}${ph('enP2', 'Photo of the back of your licence (optional)')}
-        <p class="muted">We use the photo to check your details and set up your profile with Dräger.</p></div>
+        ${ph('enP1', 'Photo of your licence (needed)')}
+        <p class="muted">The paper temporary licence is fine. We use the photo to check your details and set up your profile with Dräger.</p></div>
       <div class="note" id="enNoLic" hidden>We can't create your profile or do the install until we have a photo of your interlock licence. As soon as you get it, send a photo to Matt by text on <a href="tel:${MATT.replace(/ /g,'')}">${MATT}</a>.</div>
       <div id="enNo2" hidden>${f('enLd', 'When do you expect to get it?', 'type="date"')}</div>
       ${sel('enSu', 'Do you have the subsidy?', [['yes', 'Yes'], ['no', 'No'], ['unsure', 'Not sure']])}
@@ -714,17 +712,16 @@ function renderEnquiry() {
     const dm = v('enDob').match(/^(\d{2})\/(\d{2})\/(\d{4})$/), dt = dm && new Date(+dm[3], dm[2] - 1, +dm[1]);
     if (!dm || dt.getDate() !== +dm[1] || dt.getMonth() !== dm[2] - 1 || +dm[3] < 1900 || dt > new Date()) return fail('Please type your date of birth as day, month, year, like 01/05/1982.');
     if (!v('enHl')) return fail('Please say whether you have your alcohol interlock licence yet.');
-    if (v('enHl') === 'yes' && !$('enP1').files[0]) return fail('Please add a photo of the front of your licence.');
+    if (v('enHl') === 'yes' && !$('enP1').files[0]) return fail('Please add a photo of your licence. The paper temporary one is fine.');
     try {
-      const want = [['enP1', 'licence-front', v('enHl') === 'yes'], ['enP2', 'licence-back', v('enHl') === 'yes'], ['enP3', 'subsidy', v('enSu') === 'yes']];
+      const want = [['enP1', 'licence-front', v('enHl') === 'yes'], ['enP3', 'subsidy', v('enSu') === 'yes']];
       for (const [id, nm, on] of want) { const fl = $(id).files[0]; if (on && fl) { $('enGo').textContent = 'Preparing photos…'; files.push(await shrinkFile(fl, nm)); } }
     } catch (e) { return fail(errMsg(e)); }
     $('enGo').textContent = 'Sending…';
     const town = [v('enSub'), v('enCity')].filter(Boolean).join(', ');
-    const priv = { middleNames: v('enMn'), dob: v('enDob'), gender: v('enGe'), vin: v('enVin'), owner: v('enOw'), ownerConsent: v('enOw') === 'no' ? v('enOc') : '', street: v('enStr'), suburb: v('enSub'), city: v('enCity'), postcode: v('enPc') };
-    if (v('enHl') === 'yes') { priv.licenceNumber = v('enLn2'); priv.licenceVersion = v('enLv'); }
+    const priv = { middleNames: v('enMn'), dob: v('enDob'), gender: v('enGe'), owner: v('enOw'), ownerConsent: v('enOw') === 'no' ? v('enOc') : '', street: v('enStr'), suburb: v('enSub'), city: v('enCity'), postcode: v('enPc') };
     const { error } = await db.rpc('submit_enquiry', { p: { firstName: v('enFn'), lastName: v('enLn'), mobile: v('enMo'), email: v('enEm'), town, area: v('enAr'),
-      rego: v('enRe'), year: v('enYr'), make: v('enMk'), model: v('enMd'), start: v('enSt'), fuel: v('enFu'), theftProtection: v('enTp'), installDate: v('enId'),
+      rego: v('enRe'), start: v('enSt'), fuel: v('enFu'), theftProtection: v('enTp'), installDate: v('enId'),
       hasLicence: v('enHl'), licenceDate: v('enHl') === 'no' ? v('enLd') : '', subsidy: v('enSu'), note: v('enNo'), private: priv, files } });
     if (error) return fail(errMsg(error));
     $('app').innerHTML = `<h1>Waikato Interlocks</h1><div class="card"><h2>Thanks, ${esc(v('enFn'))} — we have your details</h2>
