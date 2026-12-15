@@ -686,7 +686,9 @@ function renderEnquiry() {
       <div class="note" id="enNoLic" hidden>We can't create your profile or do the install until we have a photo of your interlock licence. As soon as you get it, send a photo to Matt by text on <a href="tel:${MATT.replace(/ /g,'')}">${MATT}</a>.</div>
       <div id="enNo2" hidden>${f('enLd', 'When do you expect to get it?', 'type="date"')}</div>
       ${sel('enSu', 'Do you have the subsidy?', [['yes', 'Yes'], ['no', 'No'], ['unsure', 'Not sure']])}
-      <div id="enSuY" hidden>${ph('enP3', 'Photo of your subsidy approval (letter or form)')}</div>
+      <div id="enSuY" hidden>${ph('enP3', 'Photo of your subsidy approval (letter or form)')}
+        <p class="muted">No proof of subsidy? Please contact NZTA and ask them to email it to you.</p>
+        <label class="chk"><input type="checkbox" id="enSuLater"> I don't have it yet. I will get it from NZTA and send it to Matt.</label></div>
       <div class="note" id="enCsc" hidden>If you have a <b>Community Services Card</b> you may qualify for the subsidy, which brings the monthly cost down. Bring the card with you to the install.</div>
       <p class="muted">Photos and your licence, birth date and address are emailed straight to Matt to set you up with Dräger. They are not kept in the booking system.</p></div>
     <div class="card"><h2>Your install</h2>
@@ -711,6 +713,8 @@ function renderEnquiry() {
     const files = [];
     const dm = v('enDob').match(/^(\d{2})\/(\d{2})\/(\d{4})$/), dt = dm && new Date(+dm[3], dm[2] - 1, +dm[1]);
     if (!dm || dt.getDate() !== +dm[1] || dt.getMonth() !== dm[2] - 1 || +dm[3] < 1900 || dt > new Date()) return fail('Please type your date of birth as day, month, year, like 01/05/1982.');
+    const subLater = v('enSu') === 'yes' && !$('enP3').files[0] && $('enSuLater').checked;
+    if (v('enSu') === 'yes' && !$('enP3').files[0] && !subLater) return fail('Please add a photo of your subsidy approval, or tick the box to say you will get it from NZTA.');
     if (!v('enHl')) return fail('Please say whether you have your alcohol interlock licence yet.');
     if (v('enHl') === 'yes' && !$('enP1').files[0]) return fail('Please add a photo of your licence. The paper temporary one is fine.');
     try {
@@ -722,7 +726,7 @@ function renderEnquiry() {
     const priv = { middleNames: v('enMn'), dob: v('enDob'), gender: v('enGe'), owner: v('enOw'), ownerConsent: v('enOw') === 'no' ? v('enOc') : '', street: v('enStr'), suburb: v('enSub'), city: v('enCity'), postcode: v('enPc') };
     const { error } = await db.rpc('submit_enquiry', { p: { firstName: v('enFn'), lastName: v('enLn'), mobile: v('enMo'), email: v('enEm'), town, area: v('enAr'),
       rego: v('enRe'), start: v('enSt'), fuel: v('enFu'), theftProtection: v('enTp'), installDate: v('enId'),
-      hasLicence: v('enHl'), licenceDate: v('enHl') === 'no' ? v('enLd') : '', subsidy: v('enSu'), note: v('enNo'), private: priv, files } });
+      hasLicence: v('enHl'), licenceDate: v('enHl') === 'no' ? v('enLd') : '', subsidy: v('enSu'), note: [v('enNo'), subLater ? 'Subsidy proof to follow: they will get it from NZTA and send it.' : ''].filter(Boolean).join(' | '), private: priv, files } });
     if (error) return fail(errMsg(error));
     $('app').innerHTML = `<h1>Waikato Interlocks</h1><div class="card"><h2>Thanks, ${esc(v('enFn'))} — we have your details</h2>
       <p>Matt will be in touch to sort out a time for your install.</p>
