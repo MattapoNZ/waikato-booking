@@ -663,10 +663,10 @@ function renderEnquiry() {
     <form id="enF"><div class="card"><h2>About you</h2>
       <div class="facts">${f('enFn', 'First name', 'autocomplete="given-name" required')}${f('enLn', 'Last name', 'autocomplete="family-name" required')}</div>
       ${f('enMn', 'Middle names (as on your licence)', 'autocomplete="additional-name"')}
-      ${f('enDob', 'Date of birth', 'type="date" autocomplete="bday"')}
+      ${f('enDob', 'Date of birth', 'type="date" autocomplete="bday" required')}
       ${sel('enGe', 'Gender (Dräger\'s form asks)', [['Male', 'Male'], ['Female', 'Female'], ['Other', 'Other']])}
       ${f('enMo', 'Mobile', 'type="tel" inputmode="tel" autocomplete="tel" placeholder="021 123 4567" required')}
-      ${f('enEm', 'Email', 'type="email" autocomplete="email" placeholder="So we can send reminders"')}
+      ${f('enEm', 'Email', 'type="email" autocomplete="email" placeholder="So we can send reminders" required')}
       ${f('enStr', 'Street address', 'autocomplete="address-line1"')}
       <div class="facts">${f('enSub', 'Suburb', 'autocomplete="address-level3"')}${f('enCity', 'Town or city', 'autocomplete="address-level2"')}${f('enPc', 'Postcode', 'inputmode="numeric" maxlength="4" autocomplete="postal-code"')}</div></div>
     <div class="card"><h2>The vehicle</h2>
@@ -677,12 +677,15 @@ function renderEnquiry() {
       ${sel('enOw', 'Are you the registered owner of this vehicle?', [['yes', 'Yes'], ['no', 'No']])}
       <div id="enOwNo" hidden>${f('enOc', 'Whose is it, and do they agree to the interlock being fitted?', 'maxlength="120" placeholder="e.g. my partner, yes"')}
         <p class="muted">Dräger needs the owner's consent to fit it.</p></div>
-      ${sel('enTp', 'Do you want theft protection? (a small monthly extra from Dräger that covers theft or vandalism)', [['yes', 'Yes'], ['no', 'No'], ['unsure', 'Not sure']])}</div>
+      <div class="note"><b>Theft protection</b> is an optional extra from Dräger. It adds $7 a month to your monthly service and can only be added at install. It covers the interlock being stolen or damaged by vandals, but not misuse. A claim needs a police report within 10 days, and each claim has a $350 excess.</div>
+      ${sel('enTp', 'Do you want theft protection?', [['yes', 'Yes'], ['no', 'No'], ['unsure', 'Not sure']])}</div>
     <div class="card"><h2>Your licence</h2>
       ${sel('enHl', 'Do you have your alcohol interlock licence yet?', [['yes', 'Yes, I have it'], ['no', 'Not yet']])}
       <div id="enYes" hidden>
         <div class="facts">${f('enLn2', 'Licence number', 'autocapitalize="characters" maxlength="8" placeholder="AB123456"')}${f('enLv', 'Version', 'inputmode="numeric" maxlength="3" placeholder="123"')}</div>
-        ${ph('enP1', 'Photo of the front of your licence')}${ph('enP2', 'Photo of the back of your licence (optional)')}</div>
+        ${ph('enP1', 'Photo of the front of your licence (needed)')}${ph('enP2', 'Photo of the back of your licence (optional)')}
+        <p class="muted">We use the photo to check your details and set up your profile with Dräger.</p></div>
+      <div class="note" id="enNoLic" hidden>We can't create your profile or do the install until we have a photo of your interlock licence. As soon as you get it, send a photo to Matt by text on <a href="tel:${MATT.replace(/ /g,'')}">${MATT}</a>.</div>
       <div id="enNo2" hidden>${f('enLd', 'When do you expect to get it?', 'type="date"')}</div>
       ${sel('enSu', 'Do you have the subsidy?', [['yes', 'Yes'], ['no', 'No'], ['unsure', 'Not sure']])}
       <div id="enSuY" hidden>${ph('enP3', 'Photo of your subsidy approval (letter or form)')}</div>
@@ -690,6 +693,7 @@ function renderEnquiry() {
       <p class="muted">Photos and your licence, birth date and address are emailed straight to Matt to set you up with Dräger. They are not kept in the booking system.</p></div>
     <div class="card"><h2>Your install</h2>
       ${f('enId', 'Preferred install date', 'type="date" min="' + nzToday() + '"')}
+      <p class="muted">We can't promise this date, but we will do what we can.</p>
       <label class="f" for="enAr">Preferred location</label><select id="enAr"><option value="">Not sure yet</option>${locations.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}</select>
       <label class="f" for="enNo">Anything else Matt should know? Days or times that suit?</label><textarea id="enNo" rows="3" maxlength="1000"></textarea>
       <div id="enErr" class="note bad" hidden></div><button class="btn brand" id="enGo">Send my details</button>
@@ -697,7 +701,7 @@ function renderEnquiry() {
     <p class="muted" style="text-align:center;margin-top:16px">Prefer to talk? Text or call Matt on <a href="tel:${MATT.replace(/ /g,'')}">${MATT}</a></p>`;
   const sync = () => {
     const hl = $('enHl').value, su = $('enSu').value;
-    $('enYes').hidden = hl !== 'yes'; $('enNo2').hidden = hl !== 'no';
+    $('enYes').hidden = hl !== 'yes'; $('enNo2').hidden = hl !== 'no'; $('enNoLic').hidden = hl !== 'no';
     $('enSuY').hidden = su !== 'yes'; $('enOwNo').hidden = $('enOw').value !== 'no'; $('enCsc').hidden = !(su === 'no' || su === 'unsure' || hl === 'no');
   };
   $('enHl').onchange = sync; $('enSu').onchange = sync; $('enOw').onchange = sync;
@@ -706,6 +710,8 @@ function renderEnquiry() {
     const fail = m => { $('enGo').disabled = false; $('enGo').textContent = 'Send my details'; $('enErr').textContent = m; $('enErr').hidden = false; };
     $('enGo').disabled = true; $('enErr').hidden = true;
     const files = [];
+    if (!v('enHl')) return fail('Please say whether you have your alcohol interlock licence yet.');
+    if (v('enHl') === 'yes' && !$('enP1').files[0]) return fail('Please add a photo of the front of your licence.');
     try {
       const want = [['enP1', 'licence-front', v('enHl') === 'yes'], ['enP2', 'licence-back', v('enHl') === 'yes'], ['enP3', 'subsidy', v('enSu') === 'yes']];
       for (const [id, nm, on] of want) { const fl = $(id).files[0]; if (on && fl) { $('enGo').textContent = 'Preparing photos…'; files.push(await shrinkFile(fl, nm)); } }
