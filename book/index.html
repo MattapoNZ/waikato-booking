@@ -663,7 +663,7 @@ function renderEnquiry() {
     <form id="enF"><div class="card"><h2>About you</h2>
       <div class="facts">${f('enFn', 'First name', 'autocomplete="given-name" required')}${f('enLn', 'Last name', 'autocomplete="family-name" required')}</div>
       ${f('enMn', 'Middle names (as on your licence)', 'autocomplete="additional-name"')}
-      ${f('enDob', 'Date of birth', 'type="date" autocomplete="bday" required')}
+      ${f('enDob', 'Date of birth (day, month, year)', 'inputmode="numeric" autocomplete="bday" placeholder="DD/MM/YYYY" maxlength="10" required')}
       ${sel('enGe', 'Gender (Dräger\'s form asks)', [['Male', 'Male'], ['Female', 'Female'], ['Other', 'Other']])}
       ${f('enMo', 'Mobile', 'type="tel" inputmode="tel" autocomplete="tel" placeholder="021 123 4567" required')}
       ${f('enEm', 'Email', 'type="email" autocomplete="email" placeholder="So we can send reminders" required')}
@@ -705,11 +705,14 @@ function renderEnquiry() {
     $('enSuY').hidden = su !== 'yes'; $('enOwNo').hidden = $('enOw').value !== 'no'; $('enCsc').hidden = !(su === 'no' || su === 'unsure' || hl === 'no');
   };
   $('enHl').onchange = sync; $('enSu').onchange = sync; $('enOw').onchange = sync;
+  $('enDob').oninput = ev => { const d = ev.target.value.replace(/\D/g, '').slice(0, 8); ev.target.value = [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/'); };
   $('enF').onsubmit = async ev => {
     ev.preventDefault(); const v = id => $(id).value.trim();
     const fail = m => { $('enGo').disabled = false; $('enGo').textContent = 'Send my details'; $('enErr').textContent = m; $('enErr').hidden = false; };
     $('enGo').disabled = true; $('enErr').hidden = true;
     const files = [];
+    const dm = v('enDob').match(/^(\d{2})\/(\d{2})\/(\d{4})$/), dt = dm && new Date(+dm[3], dm[2] - 1, +dm[1]);
+    if (!dm || dt.getDate() !== +dm[1] || dt.getMonth() !== dm[2] - 1 || +dm[3] < 1900 || dt > new Date()) return fail('Please type your date of birth as day, month, year, like 01/05/1982.');
     if (!v('enHl')) return fail('Please say whether you have your alcohol interlock licence yet.');
     if (v('enHl') === 'yes' && !$('enP1').files[0]) return fail('Please add a photo of the front of your licence.');
     try {
