@@ -783,8 +783,9 @@ async function start0() {
 
 async function renderLogin(msg, opt = {}) {
   $('app').innerHTML = `<h1>Waikato Interlocks</h1><p class="muted">Book your interlock service, see your dates and what you pay.</p>
+    <div class="card"><h2>New here and need an interlock fitted?</h2><p class="muted">Send us your details and Matt will be in touch to sort a time.</p><a class="btn brand" href="?new" style="display:block;text-align:center;text-decoration:none">Send us your details</a></div>
     <div class="card" id="lg">${msg ? `<div class="note bad">${esc(msg)}</div>` : ''}<p class="muted">Checking sign-in options…</p></div>
-    <p class="muted" style="text-align:center;margin-top:16px"><b>New here and need an interlock fitted?</b> <a href="?new">Send us your details</a><br><a href="?help">Help, guides and questions</a><br>Anything urgent: text or call Matt on <a href="tel:${MATT.replace(/ /g,'')}">${MATT}</a><br>${unlockNote()}<br><a href="../privacy/">Privacy policy</a> · <a href="../?staff">Staff</a></p>`;
+    <p class="muted" style="text-align:center;margin-top:16px"><a href="?help">Help, guides and questions</a><br>Anything urgent: text or call Matt on <a href="tel:${MATT.replace(/ /g,'')}">${MATT}</a><br>${unlockNote()}<br><a href="../privacy/">Privacy policy</a> · <a href="../?staff">Staff</a></p>`;
   let ext = {};
   try { ext = (await (await fetch(SUPABASE_URL + '/auth/v1/settings', { headers: { apikey: SUPABASE_KEY } })).json()).external || {}; } catch (e) {}
   if (window.__mockSupabase) ext = window.__mockSupabase.providers || ext;
