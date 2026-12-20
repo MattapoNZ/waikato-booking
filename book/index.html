@@ -34,7 +34,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 input,select,textarea{font:inherit;color:var(--ink);background:color-mix(in srgb,var(--brand) 9%,var(--panel));border:2px solid var(--muted);border-radius:8px;padding:10px 11px;width:100%;min-width:0}
 input[type=checkbox]{width:22px;height:22px;flex:none;background:var(--panel)}
 label.f{display:block;font-size:.8rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:12px 0 4px}
-details.faq{border-top:1px solid var(--line);padding:10px 0}details.faq summary{cursor:pointer;font-weight:600}details.faq p{margin:8px 0 0}
+details.where summary::-webkit-details-marker{display:none}details.faq{border-top:1px solid var(--line);padding:10px 0}details.faq summary{cursor:pointer;font-weight:600}details.faq p{margin:8px 0 0}
 .stars{display:flex;gap:6px;margin:8px 0}.star{font-size:2rem;line-height:1;background:none;border:0;color:var(--line);cursor:pointer;padding:4px}.star.on{color:#f5a623}
 .tr{border-top:1px solid var(--line);padding:8px 0}.tr .chk{margin:0}.tr details.tr-more{border:0;padding:2px 0 0 30px}.tr-more ul{margin:6px 0 0;padding-left:18px}.tr-more summary{font-weight:400;color:var(--brand);font-size:.9rem}
 @keyframes hsBounceDn{0%,100%{translate:0 0}50%{translate:0 14px}}@keyframes hsBounceUp{0%,100%{translate:0 0}50%{translate:0 -14px}}
@@ -569,7 +569,7 @@ let toastT;
 function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, bad ? 6000 : 3500); }
 // "Where is it?" panel: each place's address (opens in maps) and a picture where we have one
 const whereHtml = ids => { const ls = (ids || locations.filter(l => l.id !== 'mobile').map(l => l.id)).map(LOC).filter(l => l.address && l.id !== 'mobile');
-  return !ls.length ? '' : `<details class="where" style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:var(--brand)">Where are these? Addresses and maps</summary>${ls.map(l => `<div style="margin-top:12px"><b>${esc(l.name)}</b>${l.spot ? ' — ' + esc(l.spot) : ''}<br>${mapLink(l)}<br><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(l.address)}" target="_blank" rel="noopener">Get directions</a>${l.img ? `<img src="${l.img}" alt="Map showing where to find us in ${esc(l.name)}" loading="lazy" style="display:block;width:100%;max-width:520px;height:auto;border-radius:10px;margin-top:8px;border:1px solid var(--line)">` : ''}</div>`).join('')}</details>`; };
+  return !ls.length ? '' : `<details class="where" style="margin-top:10px"><summary class="btn ghost" style="cursor:pointer;list-style:none">Show me where the locations are</summary>${ls.map(l => `<div style="margin-top:12px"><b>${esc(l.name)}</b>${l.spot ? ' — ' + esc(l.spot) : ''}<br>${mapLink(l)}<br><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(l.address)}" target="_blank" rel="noopener">Get directions</a>${l.img ? `<img src="${l.img}" alt="Map showing where to find us in ${esc(l.name)}" loading="lazy" style="display:block;width:100%;max-width:520px;height:auto;border-radius:10px;margin-top:8px;border:1px solid var(--line)">` : ''}</div>`).join('')}</details>`; };
 const mapLink = l => l.address ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.address)}" target="_blank" rel="noopener">${esc(l.address)}</a>` : '';
 // "021 123 4567" -> "+64211234567"
 const nzPhone = v => { const d = String(v).replace(/\D/g, '').replace(/^(64|0)/, ''); return /^2\d{7,9}$/.test(d) ? '+64' + d : null; };
@@ -1512,6 +1512,7 @@ function viewHome() {
     ${VEH().map(v => { const x = live('service', true, multi() ? (v ? v.id : '') : undefined); return x ? bookingCard(x) : ''; }).join('')}
     ${rm ? bookingCard(rm) : ''}
     ${S.me.self_registered ? '<div class="note">Matt still needs to check your details. Your price and dates may change once he has.</div>' : ''}
+    <div class="card"><h2>Where to find us</h2><p class="muted">Addresses, maps and directions for each service location.</p>${whereHtml()}</div>
     <div class="card"><h2>What you pay</h2>${VEH().map(v => { const mv = monthlyOn(today, v); return mv ? `<div class="slot"><span>${multi() ? '<b>' + esc(vName(v)) + '</b><br>' : ''}${esc(mv.name)}</span><b class="t">${money(mv.price)}</b></div>` : ''; }).join('')}
       <p class="muted">Paid on the day. A violation reset is $100 extra, or $60 if it was a mechanic or flat battery.</p>
       ${priceReqNote()}<button class="btn ghost" id="goPrice">Should your price be different?</button></div>
