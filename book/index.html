@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Waikato Interlocks — Book</title>
 <meta name="theme-color" content="#1f4d5c">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://yimjmbarxnmakpswbrhz.supabase.co; connect-src 'self' https://yimjmbarxnmakpswbrhz.supabase.co wss://yimjmbarxnmakpswbrhz.supabase.co; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://yimjmbarxnmakpswbrhz.supabase.co https://img1.wsimg.com; connect-src 'self' https://yimjmbarxnmakpswbrhz.supabase.co wss://yimjmbarxnmakpswbrhz.supabase.co; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
 <meta name="referrer" content="strict-origin">
 <script>if (top !== self) { try { top.location = self.location.href; } catch (e) { document.documentElement.hidden = true; } }</script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -490,8 +490,8 @@ function installCharge(c, services, { complex = false, today } = {}) {
 // Seed configuration taken from the live Timely account (read 4 Nov 2026).
 
 const locations = [
-  { id: 'cambridge', name: 'Cambridge', address: 'Corner Taylor and Victoria St, Cambridge', active: true },
-  { id: 'hamilton', name: 'Hamilton', address: 'Minogue Park, off Moore St, Forest Lake, Hamilton 3200', active: true },
+  { id: 'cambridge', name: 'Cambridge', address: 'Corner Taylor and Victoria St, Cambridge', active: true, spot: 'Cambridge rugby club', img: 'https://img1.wsimg.com/isteam/ip/15a82120-1a57-4788-8610-7083423e9302/cambridge.jpg' },
+  { id: 'hamilton', name: 'Hamilton', address: 'Minogue Park, off Moore St, Forest Lake, Hamilton 3200', active: true, spot: 'The carpark at Minogue Park, off Moore Street', img: 'https://img1.wsimg.com/isteam/ip/15a82120-1a57-4788-8610-7083423e9302/moore%20st.png' },
   { id: 'morrinsville', name: 'Morrinsville', address: 'Morrinsville Rugby Club, 355 Thames St, Morrinsville 3300', active: true },
   { id: 'kopu', name: 'Kopu', address: '4 Queen St, Kopu 3578', active: true },
   { id: 'mobile', name: 'Mobile', address: 'No fixed address', active: true, onlineBookable: false },
@@ -567,6 +567,9 @@ const errMsg = e => (e && (e.message || e.error_description)) || String(e);
 const withTimeout = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error(what + ' timed out — check your signal and try again')), ms))]);
 let toastT;
 function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, bad ? 6000 : 3500); }
+// "Where is it?" panel: each place's address (opens in maps) and a picture where we have one
+const whereHtml = ids => { const ls = (ids || locations.filter(l => l.id !== 'mobile').map(l => l.id)).map(LOC).filter(l => l.address && l.id !== 'mobile');
+  return !ls.length ? '' : `<details class="where" style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:var(--brand)">Where are these? Addresses and maps</summary>${ls.map(l => `<div style="margin-top:12px"><b>${esc(l.name)}</b>${l.spot ? ' — ' + esc(l.spot) : ''}<br>${mapLink(l)}<br><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(l.address)}" target="_blank" rel="noopener">Get directions</a>${l.img ? `<img src="${l.img}" alt="Map showing where to find us in ${esc(l.name)}" loading="lazy" style="display:block;width:100%;max-width:520px;height:auto;border-radius:10px;margin-top:8px;border:1px solid var(--line)">` : ''}</div>`).join('')}</details>`; };
 const mapLink = l => l.address ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.address)}" target="_blank" rel="noopener">${esc(l.address)}</a>` : '';
 // "021 123 4567" -> "+64211234567"
 const nzPhone = v => { const d = String(v).replace(/\D/g, '').replace(/^(64|0)/, ''); return /^2\d{7,9}$/.test(d) ? '+64' + d : null; };
@@ -694,7 +697,7 @@ function renderEnquiry() {
     <div class="card"><h2>Your install</h2>
       ${f('enId', 'Preferred install date', 'type="date" min="' + nzToday() + '"')}
       <p class="muted">We can't promise this date, but we will do what we can.</p>
-      <label class="f" for="enAr">Preferred location</label><select id="enAr"><option value="">Not sure yet</option>${locations.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}</select>
+      <label class="f" for="enAr">Preferred location</label><select id="enAr"><option value="">Not sure yet</option>${locations.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}</select>${whereHtml()}
       <label class="f" for="enNo">Anything else Matt should know? Days or times that suit?</label><textarea id="enNo" rows="3" maxlength="1000"></textarea>
       <div id="enErr" class="note bad" hidden></div><button class="btn brand" id="enGo">Send my details</button>
       <p class="muted" style="margin-top:8px">We only use this to set up your install and bookings. <a href="../privacy/">Privacy policy</a></p></div></form>
@@ -897,7 +900,7 @@ function renderNoMatch(msg) {
       ${byPhone ? `<label class="f" for="suEm">Email (optional)</label><input id="suEm" type="email" autocomplete="email">`
                 : `<label class="f" for="suMb">Mobile number</label><input id="suMb" type="tel" inputmode="tel" autocomplete="tel" placeholder="021 123 4567" required>`}
       <label class="f" for="suVe">Vehicle rego (optional)</label><input id="suVe" autocapitalize="characters" maxlength="8">
-      <label class="f" for="suLo">Preferred service location</label><select id="suLo"><option value="">Not sure yet</option>${locations.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}</select>
+      <label class="f" for="suLo">Preferred service location</label><select id="suLo"><option value="">Not sure yet</option>${locations.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}</select>${whereHtml()}
       <label class="f" for="suIn">Interlock install date, if you know it (optional)</label><input id="suIn" type="date" max="${nzToday()}">
       <div id="suMsg" class="note bad" hidden></div>
       <button class="btn brand" id="suGo">Create my account</button>
@@ -1549,7 +1552,7 @@ function viewBook() {
   $('view').innerHTML = `<h1>Book</h1>${vehCard}${have ? `<div class="note">You already have a booking. You can still add the option below.</div>${have}` : ''}
     <div class="card"><h2>What for?</h2><div class="chips">${opts.map(([k, n]) => `<button class="chip" aria-pressed="${S.svc===k}" data-svc="${k}">${n}</button>`).join('')}</div>
       <p class="muted">${WHY[S.svc] || 'Only book a reset by itself if you are not due a service.'}</p></div>
-    <div class="card"><h2>Where and when</h2><div class="chips"><button class="chip" aria-pressed="${S.loc==='all'}" data-loc="all">All</button>${locs.map(l => `<button class="chip" aria-pressed="${S.loc===l}" data-loc="${l}">${esc(LOC(l).name)}</button>`).join('')}</div>
+    <div class="card"><h2>Where and when</h2><div class="chips"><button class="chip" aria-pressed="${S.loc==='all'}" data-loc="all">All</button>${locs.map(l => `<button class="chip" aria-pressed="${S.loc===l}" data-loc="${l}">${esc(LOC(l).name)}</button>`).join('')}</div>${whereHtml(locs)}
       <p class="muted">Each day has one time: the next free spot. Can't get to a session? <a href="#" id="goCallout">Ask for a call-out</a> (from $60 extra).</p><div id="rows">${rows.map((r, i) => { const s = svcFor(r.session_date);
         return `<div class="slot"><span><b>${shortDate(r.session_date)} · <span class="t">${fmtTime(r.offered_min)}</span></b><span class="muted">${esc(LOC(r.location_id).name)}${s ? ' · ' + money(s.price) : ''}${(r.notes||[]).length ? ' · ' + esc(r.notes.join('; ')) : ''}</span>${r.request ? `<span class="muted" style="color:var(--warn);display:block">${r.request_only ? 'This day is by request only. Matt confirms it.' : 'Online bookings have closed for this session. You can request it.'}</span>` : ''}</span>
           <button class="btn sm${r.request ? ' ghost' : ''}" data-pick="${i}">${r.request ? 'Request' : 'Book'}</button></div>`; }).join('') || `<p>No times free in the next 3 weeks. Text Matt on ${MATT}.</p>`}</div></div><div id="conf"></div>`;
@@ -1684,7 +1687,7 @@ function viewRem() {
       <p>${early ? `Your apply date is <b>${yDate(d.exitEligible)}</b>. Before then the interlock can only come out as a <b>temporary removal</b>, and you need approval from NZTA first.`
                  : 'You need your <b>zero alcohol licence</b> before the interlock can come out. Take a photo of it here.'}</p>
       <p class="muted">Removals are done after servicing, so the time is approximate until Matt approves it. It is locked in on the morning.</p>
-      <div class="chips"><button class="chip" aria-pressed="${S.loc==='all'}" data-rloc="all">All</button>${[...new Set(S.rAvail.map(r => r.location_id))].map(l => `<button class="chip" aria-pressed="${S.loc===l}" data-rloc="${l}">${esc(LOC(l).name)}</button>`).join('')}</div>
+      <div class="chips"><button class="chip" aria-pressed="${S.loc==='all'}" data-rloc="all">All</button>${[...new Set(S.rAvail.map(r => r.location_id))].map(l => `<button class="chip" aria-pressed="${S.loc===l}" data-rloc="${l}">${esc(LOC(l).name)}</button>`).join('')}</div>${whereHtml([...new Set(S.rAvail.map(r => r.location_id))])}
       <div id="rrows">${S.rAvail.map((r, i) => { if (S.loc !== 'all' && r.location_id !== S.loc) return ''; const s = removalOn(r.session_date);
         return `<div class="slot"><span><b>${shortDate(r.session_date)} · <span class="t">about ${fmtTime(r.offered_min)}</span></b><span class="muted">${esc(LOC(r.location_id).name)}${s ? ' · ' + money(s.price) : ''}</span></span>
         <button class="btn sm" data-rpick="${i}">Choose</button></div>`; }).join('') || `<p>No removal spots in the next 3 weeks. Text Matt on ${MATT}.</p>`}</div></div><div id="rconf"></div>`}`;
