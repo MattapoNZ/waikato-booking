@@ -652,6 +652,8 @@ const fullName = c => [c.first_name, c.last_name].filter(Boolean).join(' ') || '
 const LOC = id => (locations.find(l => l.id === id) || { name: id }).name;
 const SVC = id => services.find(s => s.id === id) || { id, name: id, price: 0 };
 // an extra on a sale is either a service id ('vr') or a custom line { n: name, q: quantity, p: price each }
+const bkExtras = b => (Array.isArray(b && b.details && b.details.extras) ? b.details.extras : []).filter(x => ['vr', 'vr-disc'].includes(x));   // add-ons the customer picked when booking
+const preExtras = id => { const b = (S.bookings || []).find(x => x.id === id); return b && !(b.payments || []).length && b.status !== 'cancelled' ? bkExtras(b) : []; };
 const xPrice = x => typeof x === 'string' ? SVC(x).price : Math.round(x.q * x.p * 100) / 100;
 const xName = x => typeof x === 'string' ? SVC(x).name : `${x.n} (${+x.q} × ${money(x.p)})`;
 // what the booking itself is for: a blank walk-in sale has no main item, only the lines added at checkout
@@ -879,7 +881,7 @@ function profileFlag0(c, b) {
 
 // Selecting a booking only updates the highlight and the side panel, so the page does not redraw.
 function selectRow(id) {
-  S.sel = id; S.extras = []; S.useCredit = false;
+  S.sel = id; S.extras = preExtras(id); S.useCredit = false;
   document.querySelectorAll('tr.row').forEach(r => r.classList.toggle('sel', r.dataset.b === id));
   document.querySelectorAll('.slot[data-slot]').forEach(x => x.classList.toggle('on', x.dataset.slot === id));
   showSide(); renderSide();
@@ -920,8 +922,8 @@ function renderRun() {
        const pill = fl ? (b.approved_at ? ['pencilled', 'Approved · time not locked'] : ['pencilled', 'Needs approval'])
          : b.kind === 'service' && b.status === 'pencilled' ? ['pencilled', 'Request · confirm?'] : [b.status, STATUS[b.status] || b.status];
        return `<tr class="row ${b.id===S.sel?'sel':''}" data-b="${b.id}"><td class="t">${fl ? '≈ ' + fmtTime(rTime(b)) : fmtTime(b.start_min)}</td>
-         <td><b>${esc(fullName(c))}</b>${b.vehicle ? ` <span class="empty">· ${esc(b.vehicle.label)}</span>` : ''}<span class="m-only empty">Installed ${yDate(b.vehicle ? b.vehicle.install_date : c.install_date)} · ${esc(mainName(b))} · ${money(b.price_cents/100)}</span>${flag?`<span class="flag" style="display:block">⚑ ${esc(flag)}</span>`:''}</td><td class="t d-only">${yDate(b.vehicle ? b.vehicle.install_date : c.install_date)}</td>
-         <td class="d-only">${esc(mainName(b))}</td><td class="t d-only">${money(b.price_cents/100)}</td><td><span class="pill p-${pill[0]}">${pill[1]}</span></td></tr>`;
+         <td><b>${esc(fullName(c))}</b>${b.vehicle ? ` <span class="empty">· ${esc(b.vehicle.label)}</span>` : ''}<span class="m-only empty">Installed ${yDate(b.vehicle ? b.vehicle.install_date : c.install_date)} · ${esc(mainName(b))}${bkExtras(b).map(k => ' + ' + esc(SVC(k).name)).join('')} · ${money(b.price_cents/100)}</span>${flag?`<span class="flag" style="display:block">⚑ ${esc(flag)}</span>`:''}</td><td class="t d-only">${yDate(b.vehicle ? b.vehicle.install_date : c.install_date)}</td>
+         <td class="d-only">${esc(mainName(b))}${bkExtras(b).map(k => `<br><span class="flag">+ ${esc(SVC(k).name)}</span>`).join('')}</td><td class="t d-only">${money(b.price_cents/100)}</td><td><span class="pill p-${pill[0]}">${pill[1]}</span></td></tr>`;
      };
      const times = slotTimes(sess);
      return `<div class="session loc-${esc(s.location_id)}"><div class="s-head"><h3>${esc(LOC(s.location_id))} <span class="t" style="font-size:.9rem;color:var(--muted)">${fmtTime(s.start_min)}–${fmtTime(s.end_min)}</span>${s.request_only ? ' <span class="pill p-pencilled">Request only</span>' : ''}${s.fill_backwards ? ' <span class="empty" style="font-size:.8rem">books from the last slot back</span>' : ''}</h3>
