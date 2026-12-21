@@ -1596,7 +1596,7 @@ function confirmBook(r, svcFor) {
   const w = s.id === 'data' ? serviceWindow(engV(cv), r.session_date, servicedDates(multi() ? vBookings(cv) : S.bookings, services)) : null, inWin = w && r.session_date >= w.opens && r.session_date <= w.closes;
   // booking a monthly service well before it is due: most likely the handset wants something else (e.g. a violation reset)
   const wS = S.svc === 'service' ? serviceWindow(engV(cv), nzToday(), servicedDates(multi() ? vBookings(cv) : S.bookings, services)) : null;
-  const earlyNote = !(wS && r.session_date < wS.opens) ? '' : `<div class="note bad"><b>Please double check what you are booking.</b> By our records your next monthly service is not due until <b>${shortDate(wS.due)}</b>, so this is early.
+  const earlyNote = !(wS && r.session_date < wS.opens) ? '' : `<div class="note bad" style="border:3px solid #c62828;padding:14px"><div style="font-size:1.15rem;font-weight:800;color:#c62828;margin-bottom:6px">Stop. Check what you are booking.</div>By our records your next monthly service is not due until <b>${shortDate(wS.due)}</b>, so this is early.
     If your handset is asking for a service now, it may be for a violation and not your monthly service.
     <br><br><b>A quick sign:</b> if the handset did not give you the "7 days until service" warning and went straight to counting days until lockout, it is most likely a violation.
     <br><br><b>To check on your handset:</b> go into the menu, choose <b>Next service</b>, then <b>Service reason</b>. It tells you what it is for.
