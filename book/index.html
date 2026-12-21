@@ -1456,10 +1456,22 @@ function wireCancel() {
     downloadIcs(calEvent(b, est));
   });
   document.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => {
-    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to cancel'; b.style.borderColor = 'var(--bad)'; return; }
-    b.disabled = true; const { error } = await db.rpc('cancel_my_booking', { p_booking: b.dataset.cancel });
-    if (error) { b.disabled = false; return toast(errMsg(error), true); }
-    reload('Cancelled');
+    // cancelling needs a reason: the first tap opens a box for it, and the booking is only cancelled from there
+    if (b.dataset.sure === '1') return;
+    b.dataset.sure = '1'; b.hidden = true;
+    const box = document.createElement('div'); box.className = 'note bad'; box.style.flexBasis = '100%';
+    box.innerHTML = `<label class="f" style="margin-top:0">Why are you cancelling?</label><textarea rows="2" maxlength="300" placeholder="e.g. working that day, booked the wrong thing" style="width:100%"></textarea>
+      <button class="btn" type="button" data-go>Cancel my booking</button><button class="btn ghost" type="button" data-keep>Keep my booking</button>`;
+    b.insertAdjacentElement('afterend', box);
+    const ta = box.querySelector('textarea'), go = box.querySelector('[data-go]'); ta.focus();
+    box.querySelector('[data-keep]').onclick = () => { box.remove(); b.hidden = false; b.dataset.sure = ''; };
+    go.onclick = async () => {
+      const why = ta.value.trim();
+      if (why.length < 3) return toast('Please tell us why you are cancelling', true);
+      go.disabled = true; const { error } = await db.rpc('cancel_my_booking', { p_booking: b.dataset.cancel, p_reason: why });
+      if (error) { go.disabled = false; return toast(errMsg(error), true); }
+      reload('Cancelled');
+    };
   });
 }
 
