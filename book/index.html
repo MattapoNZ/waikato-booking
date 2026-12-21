@@ -1594,6 +1594,14 @@ function confirmBook(r, svcFor) {
   const whatHtml = !also.length ? `<p>${esc(s.name)} · <b>${money(s.price)}</b> <span class="muted">to pay on the day</span></p>`
     : `<p>${[s, ...also.map(SVC)].map(x => `${esc(x.name)} · ${money(x.price)}`).join('<br>')}<br><b>Total ${money(s.price + also.reduce((a, k) => a + SVC(k).price, 0))}</b> <span class="muted">to pay on the day. One appointment.</span></p>`;
   const w = s.id === 'data' ? serviceWindow(engV(cv), r.session_date, servicedDates(multi() ? vBookings(cv) : S.bookings, services)) : null, inWin = w && r.session_date >= w.opens && r.session_date <= w.closes;
+  // booking a monthly service well before it is due: most likely the handset wants something else (e.g. a violation reset)
+  const wS = S.svc === 'service' ? serviceWindow(engV(cv), nzToday(), servicedDates(multi() ? vBookings(cv) : S.bookings, services)) : null;
+  const earlyNote = !(wS && r.session_date < wS.opens) ? '' : `<div class="note bad"><b>Please double check what you are booking.</b> By our records your next monthly service is not due until <b>${shortDate(wS.due)}</b>, so this is early.
+    If your handset is asking for a service now, it may be for a violation and not your monthly service.
+    <br><br><b>A quick sign:</b> if the handset did not give you the "7 days until service" warning and went straight to counting days until lockout, it is most likely a violation.
+    <br><br><b>To check on your handset:</b> go into the menu, choose <b>Next service</b>, then <b>Service reason</b>. It tells you what it is for.
+    <br><br>If it is a violation, go back and choose <b>Violation reset</b> instead.
+    <button class="btn ghost" id="chgWhat" type="button">Go back and change what I am booking</button></div>`;
   const dataNote = s.id !== 'data' ? '' : `<div class="note"><b>Are you sure this is what you want?</b> This is a data reading only. It is not your monthly service, and you still need your service when it is due.
     ${inWin && !live('service') ? `<br><b>Your monthly service is due around ${shortDate(w.due)}</b>, and a full service includes the data reading. <button class="btn brand" id="fullSvc">Book my monthly service instead</button>` : ''}</div>`;
   if (r.request) {
@@ -1601,10 +1609,11 @@ function confirmBook(r, svcFor) {
       <p>${r.request_only ? 'Did you want to request this time? Matt will confirm it, or offer another time.' : 'Online bookings close 2 hours before. Did you want to request this time instead?'}</p>
       <div class="big">${longDate(r.session_date)}</div><div class="big t" style="color:var(--brand)">${fmtTime(r.offered_min)}</div>
       <p><b>${esc(l.name)}</b><br>${mapLink(l)}</p>${whatHtml}
-      <div class="note"><b>A request is not a booking.</b> Matt gets it straight away. Please do not come until he confirms it. We will email you either way.</div>
+      ${earlyNote}<div class="note"><b>A request is not a booking.</b> Matt gets it straight away. Please do not come until he confirms it. We will email you either way.</div>
       <button class="btn brand" id="yes">Send request</button><button class="btn ghost" id="no">Back</button></div>`;
     $('confCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
     $('no').onclick = () => { $('conf').innerHTML = ''; };
+  if ($('chgWhat')) $('chgWhat').onclick = () => { S.svc = null; S.also = []; viewBook(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     $('yes').onclick = async () => {
       $('yes').disabled = true; $('yes').textContent = 'Sending…';
       const { data, error } = await db.rpc('book_next_slot', { p_location: r.location_id, p_date: r.session_date, p_service: s.id, p_expected_min: r.offered_min, p_details: { ...vd, lateRequest: true } });
@@ -1615,11 +1624,12 @@ function confirmBook(r, svcFor) {
   }
   $('conf').innerHTML = `<div class="card" id="confCard"><h2>Confirm</h2><div class="big">${longDate(r.session_date)}</div><div class="big t" style="color:var(--brand)">${fmtTime(r.offered_min)}</div>
     <p><b>${esc(l.name)}</b><br>${mapLink(l)}</p>${whatHtml}
-    ${dataNote}${adv ? `<div class="note"><b>Heads up.</b> ${esc(adv.message.replace(adv.applyDate, yDate(adv.applyDate)))}
+    ${earlyNote}${dataNote}${adv ? `<div class="note"><b>Heads up.</b> ${esc(adv.message.replace(adv.applyDate, yDate(adv.applyDate)))}
       ${adv.suggestion ? `<button class="btn brand" id="later">Book ${shortDate(adv.suggestion.row.session_date)} at ${esc(LOC(adv.suggestion.row.location_id).name)} instead</button>` : '<p>No later days are open yet. They open 3 weeks ahead.</p>'}</div>` : ''}
-    <button class="btn" id="yes">${adv ? 'Book this day anyway' : s.id === 'data' ? 'Yes, book the data reading' : 'Confirm booking'}</button><button class="btn ghost" id="no">Back</button></div>`;
+    <button class="btn" id="yes">${adv ? 'Book this day anyway' : earlyNote ? 'It is my monthly service. Book it' : s.id === 'data' ? 'Yes, book the data reading' : 'Confirm booking'}</button><button class="btn ghost" id="no">Back</button></div>`;
   $('confCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
   $('no').onclick = () => { $('conf').innerHTML = ''; };
+  if ($('chgWhat')) $('chgWhat').onclick = () => { S.svc = null; S.also = []; viewBook(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   if ($('later')) $('later').onclick = () => confirmBook(adv.suggestion.row, svcFor);
   if ($('fullSvc')) $('fullSvc').onclick = () => { S.svc = 'service'; viewBook(); toast('Pick a day for your monthly service'); };
   $('yes').onclick = async () => {
