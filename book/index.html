@@ -1540,23 +1540,32 @@ function viewBook() {
   const sv = live('service', false, vid), dv = live('service', true, vid);
   const vehCard = !multi() ? '' : `<div class="card"><h2>Which vehicle?</h2><div class="chips">${VEH().map(v => `<button class="chip" aria-pressed="${(S.veh || '') === (v ? v.id : '')}" data-veh="${v ? v.id : ''}">${esc(vName(v))}</button>`).join('')}</div>
     ${(w => w ? `<p class="muted">Next service for this vehicle is due around <b>${shortDate(w.due)}</b>.</p>` : '')(serviceWindow(engV(cv), nzToday(), servicedDates(vBookings(cv), services)))}</div>`;
-  const wireVeh = () => document.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { S.veh = b.dataset.veh; S.svc = 'service'; viewBook(); });
+  const wireVeh = () => document.querySelectorAll('[data-veh]').forEach(b => b.onclick = () => { S.veh = b.dataset.veh; S.svc = null; viewBook(); });
   const opts = [...(sv ? [] : [['service', 'Monthly service'], ['vr', 'Violation reset'], ['vr-disc', 'Reset — mechanic / battery']]), ...(dv ? [] : [['data', 'Data reading only']])];
   const have = (sv ? bookingCard(sv) : '') + (dv ? bookingCard(dv) : '');
   if (!opts.length) { $('view').innerHTML = `<h1>Book</h1>${vehCard}<div class="note">You already have these booked${multi() ? ' for this vehicle' : ''}. Cancel one first if you need a different day.</div>${have}`; wireVeh(); return wireCancel(); }
-  if (!opts.some(o => o[0] === S.svc)) S.svc = opts[0][0];
+  if (!opts.some(o => o[0] === S.svc)) S.svc = null;   // nothing is picked for them: they choose first, then see the times
+  const m0 = monthlyOn(nzToday(), cv);
+  const ALL = [['service', 'Monthly service', (m0 ? money(m0.price) + '. ' : '') + 'Your regular monthly service.'],
+    ['vr', 'Violation reset', money(SVC('vr').price) + '. Only book this by itself if you are not due a service.'],
+    ['vr-disc', 'Reset after a mechanic or battery change', money(SVC('vr-disc').price) + '. Only book this by itself if you are not due a service.'],
+    ['data', 'Data reading only', money(SVC('data').price) + '. To apply to NZTA when you are not due a service. It is not your monthly service.']];
+  const offBecause = k => opts.some(o => o[0] === k) ? '' : k === 'data' ? 'You already have a data reading booked.'
+    : k === 'service' ? 'You already have a service booked. Cancel it first if you need a different day.' : 'You already have a service booked. Tell Matt on the day and the reset is done at that visit.';
   const WHY = { service: 'Having a violation reset too? Book the service and tell Matt on the day. It is one appointment.',
     data: 'A reading of your interlock data only, $60. For when you want to apply to NZTA but are not due a service. It is not your monthly service.' };
   const rows = S.avail.filter(r => S.loc === 'all' || r.location_id === S.loc);
   const locs = [...new Set(S.avail.map(r => r.location_id))];
   const svcFor = date => S.svc === 'service' ? monthlyOn(date, cv) : SVC(S.svc);
   $('view').innerHTML = `<h1>Book</h1>${vehCard}${have ? `<div class="note">You already have a booking. You can still add the option below.</div>${have}` : ''}
-    <div class="card"><h2>What for?</h2><div class="chips">${opts.map(([k, n]) => `<button class="chip" aria-pressed="${S.svc===k}" data-svc="${k}">${n}</button>`).join('')}</div>
-      <p class="muted">${WHY[S.svc] || 'Only book a reset by itself if you are not due a service.'}</p></div>
-    <div class="card"><h2>Where and when</h2><div class="chips"><button class="chip" aria-pressed="${S.loc==='all'}" data-loc="all">All</button>${locs.map(l => `<button class="chip" aria-pressed="${S.loc===l}" data-loc="${l}">${esc(LOC(l).name)}</button>`).join('')}</div>${whereHtml(locs)}
-      <p class="muted">Each day has one time: the next free spot. Can't get to a session? <a href="#" id="goCallout">Ask for a call-out</a> (from $60 extra).</p><div id="rows">${rows.map((r, i) => { const s = svcFor(r.session_date);
+    <div class="card"><h2>1. What do you want to book?</h2><p class="muted">Tap one to see the times.</p>
+      ${ALL.map(([k, n, d]) => { const off = offBecause(k), on = S.svc === k;
+        return `<button type="button" class="pickSvc" ${off ? 'disabled' : `data-svc="${k}"`} aria-pressed="${on}" style="display:block;width:100%;text-align:left;margin-top:8px;padding:12px 14px;border-radius:10px;border:2px solid ${on ? 'var(--brand)' : 'var(--line)'};background:var(--panel);color:var(--ink);${off ? 'opacity:.55;' : 'cursor:pointer;'}"><b>${on ? '✓ ' : ''}${n}</b><span class="muted" style="display:block;margin-top:2px">${off || d}</span></button>`; }).join('')}
+      ${S.svc && WHY[S.svc] && S.svc === 'service' ? `<p class="muted">${WHY.service}</p>` : ''}</div>
+    ${!S.svc ? '<div class="card"><h2>2. Where and when</h2><p class="muted">Choose what you want to book above, and the times will show here.</p></div><div id="conf"></div>' : `<div class="card"><h2>2. Where and when</h2><div class="chips"><button class="chip" aria-pressed="${S.loc==='all'}" data-loc="all">All</button>${locs.map(l => `<button class="chip" aria-pressed="${S.loc===l}" data-loc="${l}">${esc(LOC(l).name)}</button>`).join('')}</div>${whereHtml(locs)}
+      <p class="muted">Each day has one time: the next free spot. Can't get to a session? <a href="#" id="goCallout">Ask for a call-out</a>.</p><div id="rows">${rows.map((r, i) => { const s = svcFor(r.session_date);
         return `<div class="slot"><span><b>${shortDate(r.session_date)} · <span class="t">${fmtTime(r.offered_min)}</span></b><span class="muted">${esc(LOC(r.location_id).name)}${s ? ' · ' + money(s.price) : ''}${(r.notes||[]).length ? ' · ' + esc(r.notes.join('; ')) : ''}</span>${r.request ? `<span class="muted" style="color:var(--warn);display:block">${r.request_only ? 'This day is by request only. Matt confirms it.' : 'Online bookings have closed for this session. You can request it.'}</span>` : ''}</span>
-          <button class="btn sm${r.request ? ' ghost' : ''}" data-pick="${i}">${r.request ? 'Request' : 'Book'}</button></div>`; }).join('') || `<p>No times free in the next 3 weeks. Text Matt on ${MATT}.</p>`}</div></div><div id="conf"></div>`;
+          <button class="btn sm${r.request ? ' ghost' : ''}" data-pick="${i}">${r.request ? 'Request' : 'Book'}</button></div>`; }).join('') || `<p>No times free in the next 3 weeks. Text Matt on ${MATT}.</p>`}</div></div><div id="conf"></div>`}`;
   document.querySelectorAll('[data-svc]').forEach(b => b.onclick = () => { S.svc = b.dataset.svc; viewBook(); });
   document.querySelectorAll('[data-loc]').forEach(b => b.onclick = () => { S.loc = b.dataset.loc; viewBook(); });
   document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => confirmBook(rows[+b.dataset.pick], svcFor));
