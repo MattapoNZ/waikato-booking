@@ -654,7 +654,8 @@ const SVC = id => services.find(s => s.id === id) || { id, name: id, price: 0 };
 // an extra on a sale is either a service id ('vr') or a custom line { n: name, q: quantity, p: price each }
 const bkExtras = b => (Array.isArray(b && b.details && b.details.extras) ? b.details.extras : []).filter(x => ['vr', 'vr-disc'].includes(x));   // add-ons the customer picked when booking
 const preExtras = id => { const b = (S.bookings || []).find(x => x.id === id); return b && !(b.payments || []).length && b.status !== 'cancelled' ? bkExtras(b) : []; };
-const SUR_PCT = 2;   // surcharge for Afterpay, payWave and credit card, as a percent of the sale
+// 'tap_to_pay' = paid by a surcharged method on the terminal (payWave, credit card, Afterpay). The terminal adds its own surcharge; we only record the method.
+const SURL = 'surcharged card (payWave, credit or Afterpay)';
 const xPrice = x => typeof x === 'string' ? SVC(x).price : Math.round(x.q * x.p * 100) / 100;
 const xName = x => typeof x === 'string' ? SVC(x).name : `${x.n} (${+x.q} × ${money(x.p)})`;
 // what the booking itself is for: a blank walk-in sale has no main item, only the lines added at checkout
@@ -1283,13 +1284,13 @@ function renderSide() {
     ${paid && !paidTotal && b.details?.credit_used_cents ? `<div class="alert" style="background:var(--ok-soft);color:var(--ok)">Covered by account credit.</div>
       <div id="rcBox" style="margin-top:8px"></div>
       <div id="undoBox" style="margin-top:8px"><button class="btn ghost" id="undoPay" style="width:100%">Cancel sale and redo</button></div>`
-      : paid ? `<div class="alert" style="background:var(--ok-soft);color:var(--ok)">Paid by ${esc(b.payments.map(p => p.method === 'online' ? 'card online (Stripe)' : p.method === 'card_terminal' ? 'EFTPOS' : p.method.replace(/_/g,' ')).join(', '))}.</div>
+      : paid ? `<div class="alert" style="background:var(--ok-soft);color:var(--ok)">Paid by ${esc(b.payments.map(p => p.method === 'online' ? 'card online (Stripe)' : p.method === 'card_terminal' ? 'EFTPOS' : p.method === 'tap_to_pay' ? SURL : p.method.replace(/_/g,' ')).join(', '))}.</div>
       <div id="rcBox" style="margin-top:8px"></div>
       <div id="undoBox" style="margin-top:8px"><button class="btn ghost" id="undoPay" style="width:100%">Cancel sale and redo</button></div>`
       : creditUse > 0 && total === 0 ? `<div style="margin-top:12px"><button class="btn" data-pay="on_account" style="width:100%">Complete — covered by account credit</button></div>`
       : `${b.bill && b.bill.status === 'sent' ? '' : `<div style="margin-top:12px"><button class="btn brand" id="plOpen" style="width:100%">Send pay link by email or text</button><div id="plBox"></div></div>`}
         <div class="label" style="margin-top:12px">Take payment</div><div class="grid2">
-        ${[['card_terminal','EFTPOS'],['surcharge','Surcharged +' + SUR_PCT + '%'],['cash','Cash'],['on_account','On account']].map(([v,l],i)=>`<button class="btn ${i?'ghost':''}" data-pay="${v}">${l}</button>`).join('')}</div>
+        ${[['card_terminal','EFTPOS'],['tap_to_pay','Surcharged card'],['cash','Cash'],['on_account','On account']].map(([v,l],i)=>`<button class="btn ${i?'ghost':''}" data-pay="${v}">${l}</button>`).join('')}</div>
         <div class="grid2"><button class="btn ghost" data-st="arrived">Arrived</button><button class="btn ghost" data-st="no_show">No-show</button></div>
         <div style="margin-top:6px"><button class="btn ghost" data-st="cancelled" style="width:100%">Cancel booking</button></div>`}`;
   el.scrollTop = scrollWas;
@@ -1381,16 +1382,7 @@ function renderSide() {
     const { error } = await db.rpc('lock_removals', { p_location: b.location_id, p_date: b.session_date }); if (error) return toast(errMsg(error), true);
     toast('Time locked in — services now book around it'); await loadBookings(true); renderRun();
   };
-  el.querySelectorAll('[data-pay]').forEach(x => x.onclick = () => {
-    if (x.dataset.pay !== 'surcharge') return takePayment(b, x.dataset.pay, total, creditUse);
-    // Afterpay, payWave or credit card: add the surcharge as its own line, then take the payment through the EFTPOS terminal
-    const had = S.extras.filter(e => e && e.sur).reduce((a, e) => a + xPrice(e), 0), base = Math.round((total - had) * 100) / 100;
-    const fee = Math.round(base * SUR_PCT) / 100;
-    if (base <= 0) return toast('Nothing to pay, so there is no surcharge', true);
-    if (!confirm(`Afterpay, payWave or credit card.\n\nSale ${money(base)} + ${SUR_PCT}% surcharge ${money(fee)} = ${money(base + fee)}\n\nTake ${money(base + fee)} on the terminal?`)) return;
-    S.extras = S.extras.filter(e => !(e && e.sur)); S.extras.push({ n: `Card surcharge ${SUR_PCT}%`, q: 1, p: fee, sur: true });
-    takePayment(b, 'card_terminal', Math.round((base + fee) * 100) / 100, creditUse);
-  });
+  el.querySelectorAll('[data-pay]').forEach(x => x.onclick = () => takePayment(b, x.dataset.pay, total, creditUse));
   if ($('ndSet')) $('ndSet').onclick = () => { const v = $('ndDate').value; if (!v) return toast('Pick a date', true); setNextDue(b, $('ndSet').dataset.normal, v); };
   if ($('ndUndo')) $('ndUndo').onclick = () => setNextDue(b, $('ndUndo').dataset.normal, null);
   const up = $('undoPay'); if (up) up.onclick = () => {
@@ -2283,7 +2275,7 @@ async function signDocsPanel(box, c) {
 }
 // ---------- GST receipts (tax invoices) ----------
 const RC_ST = { pending: 'Emailing in a minute…', sent: 'Emailed', no_email: 'Not emailed: no email address', not_sent: 'Not emailed (emailing was off)', void: 'Cancelled' };
-const PAYM = m => ({ card_terminal: 'EFTPOS', online: 'card online', cash: 'cash', on_account: 'on account (to pay later)' }[m] || String(m || '').replace(/_/g, ' '));
+const PAYM = m => ({ card_terminal: 'EFTPOS', tap_to_pay: SURL, online: 'card online', cash: 'cash', on_account: 'on account (to pay later)' }[m] || String(m || '').replace(/_/g, ' '));
 // a printable tax invoice in a new window (same layout the customer sees in the app)
 function receiptWindow(r, st, custName) {
   const m = c => (c < 0 ? '−$' : '$') + (Math.abs(c) / 100).toFixed(2);
@@ -2395,7 +2387,7 @@ async function custActivity(c, target, back) {
     else if (b.status === 'no_show') it.push({ at: b.updated_at || b.created_at, icon: '⚠', title: `No-show: ${svcN(b)} ${bWhen(b)}`, sub: '' });
     if (b.approved_at) it.push({ at: b.approved_at, icon: '✔', title: `Removal approved for ${bWhen(b)}`, sub: '' });
   });
-  rows(pay).forEach(p => it.push({ at: p.taken_at || p.created_at, icon: '💳', title: `Paid ${money(p.amount_cents / 100)} by ${p.method === 'card_terminal' ? 'EFTPOS' : p.method === 'online' ? 'card online' : String(p.method).replace(/_/g, ' ')}`, sub: '' }));
+  rows(pay).forEach(p => it.push({ at: p.taken_at || p.created_at, icon: '💳', title: `Paid ${money(p.amount_cents / 100)} by ${p.method === 'card_terminal' ? 'EFTPOS' : p.method === 'tap_to_pay' ? SURL : p.method === 'online' ? 'card online' : String(p.method).replace(/_/g, ' ')}`, sub: '' }));
   rows(pr).forEach(r => { it.push({ at: r.created_at, icon: '💲', title: 'Asked for a price change', sub: [r.wants_subsidy ? 'has the subsidy' : '', r.no_theft_protection ? 'no theft protection' : '', r.note ? '“' + r.note + '”' : ''].filter(Boolean).join(' · ') });
     if (r.decided_at) it.push({ at: r.decided_at, icon: r.status === 'approved' ? '✔' : '✖', title: `Price request ${r.status}`, sub: '' }); });
   rows(bl).forEach(x => it.push({ at: x.created_at, icon: '🧾', title: `Bill ${money(x.amount_cents / 100)} — ${x.description || ''}`, sub: `${x.status}${x.sent_via ? ' · sent by ' + (x.sent_via === 'sms' ? 'text' : 'email') : ''}` }));
