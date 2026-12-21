@@ -1329,7 +1329,7 @@ function renderSide() {
           <button class="chip" id="undoPay" style="margin-top:6px">Cancel these payments and redo the sale</button><div id="undoBox"></div></div>` : ''}
         <div class="label" style="margin-top:12px">Take payment</div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 6px"><b>Paying now $</b><input id="payAmt" type="number" inputmode="decimal" step="0.01" min="0.01" value="${Math.max(0, due).toFixed(2)}" style="width:120px;font-size:1.2rem;font-weight:700" aria-label="Amount being paid now">
-          <span class="empty">Change this for a part payment, then tap how they are paying. What is left shows here after.</span></div><div class="grid2">
+          <span class="empty">Change this for a part payment, then tap how they are paying. What is left shows here after. They get one receipt once it is all paid.</span></div><div class="grid2">
         ${[['card_terminal','EFTPOS'],...(CFG.surcharge_button ? [['tap_to_pay','Surcharged card' + (surPct() ? ' +' + surPct() + '%' : '')]] : []),['cash','Cash'],['on_account','On account']].map(([v,l],i)=>`<button class="btn ${i?'ghost':''}" data-pay="${v}">${l}</button>`).join('')}</div>
         <div class="grid2"><button class="btn ghost" data-st="arrived">Arrived</button><button class="btn ghost" data-st="no_show">No-show</button></div>
         <div style="margin-top:6px"><button class="btn ghost" data-st="cancelled" style="width:100%">Cancel booking</button></div>`}`;
@@ -2386,8 +2386,9 @@ async function viewReceipt(no) {
   receiptWindow(q.data, st.data || {}, name);
 }
 async function receiptBox(box, b) {
-  const pid = b.payments[0]?.id; if (!pid) return;
-  const [r, st] = await Promise.all([db.from('receipts').select('*').eq('payment_id', pid).maybeSingle(),
+  if (!b.payments.length) return;
+  // one receipt per sale: a sale paid in parts has its receipt on the last payment, so look it up by the booking
+  const [r, st] = await Promise.all([db.from('receipts').select('*').eq('booking_id', b.id).neq('status', 'void').order('no', { ascending: false }).limit(1).maybeSingle(),
                                      db.from('receipt_settings').select('*').eq('id', 1).single()]);
   if (r.error || !r.data) { box.innerHTML = r.error && /receipts/.test(errMsg(r.error)) ? '<div class="empty">GST receipts start once step6-gst-receipts.sql is run in Supabase.</div>' : '<div class="empty">Receipt is being made…</div>'; return; }
   const x = r.data;
