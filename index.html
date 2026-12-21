@@ -654,6 +654,10 @@ const SVC = id => services.find(s => s.id === id) || { id, name: id, price: 0 };
 // an extra on a sale is either a service id ('vr') or a custom line { n: name, q: quantity, p: price each }
 const bkExtras = b => (Array.isArray(b && b.details && b.details.extras) ? b.details.extras : []).filter(x => ['vr', 'vr-disc'].includes(x));   // add-ons the customer picked when booking
 const preExtras = id => { const b = (S.bookings || []).find(x => x.id === id); return b && !(b.payments || []).length && b.status !== 'cancelled' ? bkExtras(b) : []; };
+// Settings saved in the database (app_settings), so they apply on every device. Defaults are used until loaded.
+const CFG = { surcharge_button: true, surcharge_pct: 0 };
+async function loadCfg() { try { const { data, error } = await db.from('app_settings').select('key,value'); if (!error) (data || []).forEach(r => { if (r.key in CFG) CFG[r.key] = r.value; }); } catch (e) {} }
+const surPct = () => Math.max(0, Math.min(10, +CFG.surcharge_pct || 0));
 // 'tap_to_pay' = paid by a surcharged method on the terminal (payWave, credit card, Afterpay). The terminal adds its own surcharge; we only record the method.
 const SURL = 'surcharged card (payWave, credit or Afterpay)';
 const xPrice = x => typeof x === 'string' ? SVC(x).price : Math.round(x.q * x.p * 100) / 100;
@@ -780,6 +784,7 @@ async function loadSessions() {
   if (S.picked && S.picked === S.date) {   // a day Matt chose himself: keep it, and fetch it if it is outside the usual range
     if (!dates.includes(S.date)) { const r = await db.rpc('sessions_between', { from_date: S.date, to_date: S.date }); if (!r.error) S.sessions = [...data, ...(r.data || [])]; }
   } else if (!S.date || !dates.includes(S.date)) S.date = dates.find(d => d >= today) || dates[0];
+  await loadCfg();
   await loadBookings();
 }
 async function loadBookings(noLock) {
@@ -855,12 +860,35 @@ function render() {
       <nav class="tabs"><button class="chip" aria-pressed="${S.view==='run'}" data-v="run">${IC.run}Sessions</button>
         <button class="chip" aria-pressed="${S.view==='cust'}" data-v="cust">${IC.cust}Customers${S.todo ? `<span class="n">${S.todo}</span>` : ''}</button>
         <button class="chip" aria-pressed="${S.view==='sched'}" data-v="sched">${IC.sched}Schedule</button>
-        <button class="chip" aria-pressed="${S.view==='texts'}" data-v="texts">${IC.texts}Messages</button></nav></header>
+        <button class="chip" aria-pressed="${S.view==='texts'}" data-v="texts">${IC.texts}Messages</button>
+        <button class="chip" aria-pressed="${S.view==='set'}" data-v="set">⚙ Settings</button></nav></header>
     <div id="body"></div>`;
   document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { S.view = b.dataset.v; render(); });
   $('refresh').onclick = async () => { await loadSessions(); render(); toast('Updated'); };
   $('logout').onclick = async () => { await db.auth.signOut(); renderLogin(); };
-  S.view === 'run' ? renderRun() : S.view === 'sched' ? renderSchedule() : S.view === 'texts' ? renderTexts() : renderCustomers();
+  S.view === 'run' ? renderRun() : S.view === 'sched' ? renderSchedule() : S.view === 'texts' ? renderTexts() : S.view === 'set' ? renderSettings() : renderCustomers();
+}
+
+// ---------- settings ----------
+async function renderSettings() {
+  $('body').innerHTML = '<div class="panel"><div class="empty">Loading settings…</div></div>';
+  await loadCfg(); if (S.view !== 'set') return;
+  $('body').innerHTML = `<form class="panel" id="setF" style="max-width:560px"><h2>Settings</h2><div class="empty">Saved for every device you sign in on.</div>
+    <div class="label" style="margin-top:14px">Taking payment</div>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="setSb" ${CFG.surcharge_button ? 'checked' : ''} style="margin-top:3px"><span><b>Show the "Surcharged card" button</b><br><span class="empty">For payWave, credit card and Afterpay. Turn it off to hide the button at checkout.</span></span></label>
+    <label class="label" for="setSp" style="margin-top:12px;display:block">Surcharge percentage</label>
+    <div style="display:flex;gap:6px;align-items:center"><input id="setSp" type="number" inputmode="decimal" step="0.1" min="0" max="10" value="${surPct()}" style="width:90px"> %</div>
+    <div class="empty" style="margin-top:4px">Leave at 0 if the terminal adds the surcharge itself: the app then only records how they paid. Above 0, the app adds that percentage to the sale as its own line, so the total matches what the terminal took.</div>
+    <button class="btn" style="margin-top:14px">Save settings</button></form>`;
+  $('setF').onsubmit = async ev => {
+    ev.preventDefault();
+    const pct = Math.round(parseFloat($('setSp').value || '0') * 100) / 100;
+    if (!(pct >= 0 && pct <= 10)) return toast('Enter a percentage from 0 to 10', true);
+    const now = new Date().toISOString();
+    const { error } = await db.from('app_settings').upsert([{ key: 'surcharge_button', value: $('setSb').checked, updated_at: now }, { key: 'surcharge_pct', value: pct, updated_at: now }]);
+    if (error) return toast(errMsg(error), true);
+    CFG.surcharge_button = $('setSb').checked; CFG.surcharge_pct = pct; toast('Settings saved');
+  };
 }
 
 function profileFlag(c, b) {
@@ -1290,7 +1318,7 @@ function renderSide() {
       : creditUse > 0 && total === 0 ? `<div style="margin-top:12px"><button class="btn" data-pay="on_account" style="width:100%">Complete — covered by account credit</button></div>`
       : `${b.bill && b.bill.status === 'sent' ? '' : `<div style="margin-top:12px"><button class="btn brand" id="plOpen" style="width:100%">Send pay link by email or text</button><div id="plBox"></div></div>`}
         <div class="label" style="margin-top:12px">Take payment</div><div class="grid2">
-        ${[['card_terminal','EFTPOS'],['tap_to_pay','Surcharged card'],['cash','Cash'],['on_account','On account']].map(([v,l],i)=>`<button class="btn ${i?'ghost':''}" data-pay="${v}">${l}</button>`).join('')}</div>
+        ${[['card_terminal','EFTPOS'],...(CFG.surcharge_button ? [['tap_to_pay','Surcharged card' + (surPct() ? ' +' + surPct() + '%' : '')]] : []),['cash','Cash'],['on_account','On account']].map(([v,l],i)=>`<button class="btn ${i?'ghost':''}" data-pay="${v}">${l}</button>`).join('')}</div>
         <div class="grid2"><button class="btn ghost" data-st="arrived">Arrived</button><button class="btn ghost" data-st="no_show">No-show</button></div>
         <div style="margin-top:6px"><button class="btn ghost" data-st="cancelled" style="width:100%">Cancel booking</button></div>`}`;
   el.scrollTop = scrollWas;
@@ -1328,6 +1356,7 @@ function renderSide() {
       <select id="ciSvc" style="flex:1 1 180px" aria-label="New item">${opts.map(s => `<option value="${esc(s.id)}"${s.id === b.service_id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
       $<input id="ciPrice" type="number" inputmode="decimal" step="0.01" min="0" value="${(b.price_cents / 100).toFixed(2)}" style="width:90px" aria-label="Price for the new item">
       <input id="ciWhy" placeholder="Reason, e.g. violation reset, not a service" style="flex:1 1 180px"><button class="btn brand" id="ciSave">Save item</button><button class="chip" id="ciCancel">✕</button></div>`;
+    $('ciSvc').onchange = () => { const sv = SVC($('ciSvc').value); if (sv && sv.price != null) $('ciPrice').value = (+sv.price).toFixed(2); };   // price follows the item picked; still editable
     $('ciCancel').onclick = () => renderSide();
     $('ciSave').onclick = () => changeItem(b, $('ciSvc').value, parseFloat($('ciPrice').value), $('ciWhy').value.trim());
   };
@@ -1382,7 +1411,16 @@ function renderSide() {
     const { error } = await db.rpc('lock_removals', { p_location: b.location_id, p_date: b.session_date }); if (error) return toast(errMsg(error), true);
     toast('Time locked in — services now book around it'); await loadBookings(true); renderRun();
   };
-  el.querySelectorAll('[data-pay]').forEach(x => x.onclick = () => takePayment(b, x.dataset.pay, total, creditUse));
+  el.querySelectorAll('[data-pay]').forEach(x => x.onclick = () => {
+    if (x.dataset.pay !== 'tap_to_pay' || !surPct()) return takePayment(b, x.dataset.pay, total, creditUse);
+    // a surcharge percentage is set: add it as its own line so the sale matches what the terminal takes
+    const had = S.extras.filter(e => e && e.sur).reduce((a, e) => a + xPrice(e), 0), base = Math.round((total - had) * 100) / 100;
+    if (base <= 0) return toast('Nothing to pay, so there is no surcharge', true);
+    const fee = Math.round(base * surPct()) / 100, all = Math.round((base + fee) * 100) / 100;
+    if (!confirm(`Surcharged card.\n\nSale ${money(base)} + ${surPct()}% surcharge ${money(fee)} = ${money(all)}\n\nRecord ${money(all)} as paid?`)) return;
+    S.extras = S.extras.filter(e => !(e && e.sur)); S.extras.push({ n: `Card surcharge ${surPct()}%`, q: 1, p: fee, sur: true });
+    takePayment(b, 'tap_to_pay', all, creditUse);
+  });
   if ($('ndSet')) $('ndSet').onclick = () => { const v = $('ndDate').value; if (!v) return toast('Pick a date', true); setNextDue(b, $('ndSet').dataset.normal, v); };
   if ($('ndUndo')) $('ndUndo').onclick = () => setNextDue(b, $('ndUndo').dataset.normal, null);
   const up = $('undoPay'); if (up) up.onclick = () => {
