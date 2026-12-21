@@ -570,6 +570,9 @@ function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.classNam
 // "Where is it?" panel: each place's address (opens in maps) and a picture where we have one
 const whereHtml = ids => { const ls = (ids || locations.filter(l => l.id !== 'mobile').map(l => l.id)).map(LOC).filter(l => l.address && l.id !== 'mobile');
   return !ls.length ? '' : `<details class="where" style="margin-top:10px"><summary class="btn ghost" style="cursor:pointer;list-style:none">Show me where the locations are</summary>${ls.map(l => `<div style="margin-top:12px"><b>${esc(l.name)}</b>${l.spot ? ' — ' + esc(l.spot) : ''}<br>${mapLink(l)}<br><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(l.address)}" target="_blank" rel="noopener">Get directions</a>${l.img ? `<img src="${l.img}" alt="Map showing where to find us in ${esc(l.name)}" loading="lazy" style="display:block;width:100%;max-width:520px;height:auto;border-radius:10px;margin-top:8px;border:1px solid var(--line)">` : ''}</div>`).join('')}</details>`; };
+// A booking can carry add-ons (e.g. a violation reset with the service): same appointment, one spot.
+const ADDONS = ['vr', 'vr-disc'];
+const bkExtras = b => (Array.isArray(b && b.details && b.details.extras) ? b.details.extras : []).filter(x => ADDONS.includes(x));
 const mapLink = l => l.address ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.address)}" target="_blank" rel="noopener">${esc(l.address)}</a>` : '';
 // "021 123 4567" -> "+64211234567"
 const nzPhone = v => { const d = String(v).replace(/\D/g, '').replace(/^(64|0)/, ''); return /^2\d{7,9}$/.test(d) ? '+64' + d : null; };
@@ -1437,10 +1440,10 @@ function bookingCard(b) {
     : !rem ? '<span class="pill ok">Confirmed</span>'
     : fl ? (b.approved_at ? '<span class="pill">Approved — time confirmed on the morning</span>' : '<span class="pill warn">Waiting for Matt to approve</span>')
     : '<span class="pill ok">Confirmed</span>';
-  return `<div class="card">${multi() && !rem ? `<div style="font-weight:700">${esc(vName(vById(b.vehicle_id)))}</div>` : ''}<div class="muted">${rem ? (b.details?.temporary ? 'Temporary removal' : 'Removal') : esc(SVC(b.service_id).name)}</div>
+  return `<div class="card">${multi() && !rem ? `<div style="font-weight:700">${esc(vName(vById(b.vehicle_id)))}</div>` : ''}<div class="muted">${rem ? (b.details?.temporary ? 'Temporary removal' : 'Removal') : esc([SVC(b.service_id).name, ...bkExtras(b).map(k => SVC(k).name)].join(' + '))}</div>
     <div class="big">${longDate(b.session_date)}</div>
     <div class="big t" style="color:var(--brand)">${fl ? 'about ' : ''}${fmtTime(est)}</div>
-    <p><b>${esc(l.name)}</b><br>${mapLink(l)}</p><p>${state} &nbsp; <b>${money(b.price_cents / 100)}</b> ${b.price_cents ? '<span class="muted">to pay on the day</span>' : ''}</p>
+    <p><b>${esc(l.name)}</b><br>${mapLink(l)}</p><p>${state} &nbsp; <b>${money(b.price_cents / 100 + (rem ? 0 : bkExtras(b).reduce((a, k) => a + SVC(k).price, 0)))}</b> ${b.price_cents ? '<span class="muted">to pay on the day</span>' : ''}</p>
     ${fl ? '<p class="muted">This time can move later if services are booked ahead of you. It is locked in on the morning.</p>' : ''}
     ${req ? '<div class="note"><b>Not confirmed yet.</b> Please do not come until Matt confirms it. We will email you either way.</div>' : ''}
     <div class="chips"><button class="chip" data-ics="${b.id}">Add to calendar</button><a class="chip" style="text-decoration:none" target="_blank" rel="noopener" href="${esc(googleCalUrl(calEvent(b, est)))}">Google Calendar</a></div>
@@ -1545,8 +1548,11 @@ function viewBook() {
   const have = (sv ? bookingCard(sv) : '') + (dv ? bookingCard(dv) : '');
   if (!opts.length) { $('view').innerHTML = `<h1>Book</h1>${vehCard}<div class="note">You already have these booked${multi() ? ' for this vehicle' : ''}. Cancel one first if you need a different day.</div>${have}`; wireVeh(); return wireCancel(); }
   if (!opts.some(o => o[0] === S.svc)) S.svc = null;   // nothing is picked for them: they choose first, then see the times
+  S.also = S.svc ? (S.also || []).filter(k => k !== S.svc && ADDONS.includes(k) && opts.some(o => o[0] === k)) : [];
+  const picked = k => S.svc === k || S.also.includes(k);
+  const alsoSum = () => S.also.reduce((a, k) => a + SVC(k).price, 0);
   const m0 = monthlyOn(nzToday(), cv);
-  const ALL = [['service', 'Monthly service', (m0 ? money(m0.price) + '. ' : '') + 'Your regular monthly service.'],
+  const ALL = [['service', 'Monthly service', (m0 ? money(m0.price) + '. ' : '') + 'Your regular monthly service. It includes the data reading.'],
     ['vr', 'Violation reset', money(SVC('vr').price) + '. Only book this by itself if you are not due a service.'],
     ['vr-disc', 'Reset after a mechanic or battery change', money(SVC('vr-disc').price) + '. Only book this by itself if you are not due a service.'],
     ['data', 'Data reading only', money(SVC('data').price) + '. To apply to NZTA when you are not due a service. It is not your monthly service.']];
@@ -1558,15 +1564,21 @@ function viewBook() {
   const locs = [...new Set(S.avail.map(r => r.location_id))];
   const svcFor = date => S.svc === 'service' ? monthlyOn(date, cv) : SVC(S.svc);
   $('view').innerHTML = `<h1>Book</h1>${vehCard}${have ? `<div class="note">You already have a booking. You can still add the option below.</div>${have}` : ''}
-    <div class="card"><h2>1. What do you want to book?</h2><p class="muted">Tap one to see the times.</p>
-      ${ALL.map(([k, n, d]) => { const off = offBecause(k), on = S.svc === k;
+    <div class="card"><h2>1. What do you want to book?</h2><p class="muted">Tap what you need to see the times. You can pick more than one. It is still one appointment and one spot.</p>
+      ${ALL.map(([k, n, d]) => { const off = offBecause(k), on = picked(k);
         return `<button type="button" class="pickSvc" ${off ? 'disabled' : `data-svc="${k}"`} aria-pressed="${on}" style="display:block;width:100%;text-align:left;margin-top:8px;padding:12px 14px;border-radius:10px;border:2px solid ${on ? 'var(--brand)' : 'var(--line)'};background:var(--panel);color:var(--ink);${off ? 'opacity:.55;' : 'cursor:pointer;'}"><b>${on ? '✓ ' : ''}${n}</b><span class="muted" style="display:block;margin-top:2px">${off || d}</span></button>`; }).join('')}
       ${S.svc && WHY[S.svc] && S.svc === 'service' ? `<p class="muted">${WHY.service}</p>` : ''}</div>
     ${!S.svc ? '<div class="card"><h2>2. Where and when</h2><p class="muted">Choose what you want to book above, and the times will show here.</p></div><div id="conf"></div>' : `<div class="card"><h2>2. Where and when</h2><div class="chips"><button class="chip" aria-pressed="${S.loc==='all'}" data-loc="all">All</button>${locs.map(l => `<button class="chip" aria-pressed="${S.loc===l}" data-loc="${l}">${esc(LOC(l).name)}</button>`).join('')}</div>${whereHtml(locs)}
       <p class="muted">Each day has one time: the next free spot. Can't get to a session? <a href="#" id="goCallout">Ask for a call-out</a>.</p><div id="rows">${rows.map((r, i) => { const s = svcFor(r.session_date);
-        return `<div class="slot"><span><b>${shortDate(r.session_date)} · <span class="t">${fmtTime(r.offered_min)}</span></b><span class="muted">${esc(LOC(r.location_id).name)}${s ? ' · ' + money(s.price) : ''}${(r.notes||[]).length ? ' · ' + esc(r.notes.join('; ')) : ''}</span>${r.request ? `<span class="muted" style="color:var(--warn);display:block">${r.request_only ? 'This day is by request only. Matt confirms it.' : 'Online bookings have closed for this session. You can request it.'}</span>` : ''}</span>
+        return `<div class="slot"><span><b>${shortDate(r.session_date)} · <span class="t">${fmtTime(r.offered_min)}</span></b><span class="muted">${esc(LOC(r.location_id).name)}${s ? ' · ' + money(s.price + alsoSum()) : ''}${(r.notes||[]).length ? ' · ' + esc(r.notes.join('; ')) : ''}</span>${r.request ? `<span class="muted" style="color:var(--warn);display:block">${r.request_only ? 'This day is by request only. Matt confirms it.' : 'Online bookings have closed for this session. You can request it.'}</span>` : ''}</span>
           <button class="btn sm${r.request ? ' ghost' : ''}" data-pick="${i}">${r.request ? 'Request' : 'Book'}</button></div>`; }).join('') || `<p>No times free in the next 3 weeks. Text Matt on ${MATT}.</p>`}</div></div><div id="conf"></div>`}`;
-  document.querySelectorAll('[data-svc]').forEach(b => b.onclick = () => { S.svc = b.dataset.svc; viewBook(); });
+  document.querySelectorAll('[data-svc]').forEach(b => b.onclick = () => {
+    const k = b.dataset.svc; let set = [S.svc, ...S.also].filter(Boolean);
+    set = set.includes(k) ? set.filter(x => x !== k) : [...set, k];
+    if (k === 'service') set = set.filter(x => x !== 'data');      // a service already includes the data reading
+    if (k === 'data') set = set.filter(x => x !== 'service');
+    const order = ['service', 'data', 'vr', 'vr-disc'].filter(x => set.includes(x));
+    S.svc = order[0] || null; S.also = order.slice(1); viewBook(); });
   document.querySelectorAll('[data-loc]').forEach(b => b.onclick = () => { S.loc = b.dataset.loc; viewBook(); });
   document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => confirmBook(rows[+b.dataset.pick], svcFor));
   if ($('goCallout')) $('goCallout').onclick = e => { e.preventDefault(); S.tab = 'more'; render(); setTimeout(() => ($('coCard') || $('coCancel'))?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80); };
@@ -1578,7 +1590,9 @@ function confirmBook(r, svcFor) {
   const s = svcFor(r.session_date), l = LOC(r.location_id);
   if (!s) return toast('That service is not available to you online. Text Matt on ' + MATT, true);
   const adv = S.svc === 'service' ? applyDateAdvice(eng(), r.session_date, S.avail.map(x => ({ session: { date: x.session_date }, offered: x.offered_min, row: x }))) : null;
-  const cv = multi() ? vById(S.veh) : null, vd = cv ? { vehicle_id: cv.id } : {};
+  const cv = multi() ? vById(S.veh) : null, also = (S.also || []).filter(k => k !== s.id && ADDONS.includes(k)), vd = { ...(cv ? { vehicle_id: cv.id } : {}), ...(also.length ? { extras: also } : {}) };
+  const whatHtml = !also.length ? `<p>${esc(s.name)} · <b>${money(s.price)}</b> <span class="muted">to pay on the day</span></p>`
+    : `<p>${[s, ...also.map(SVC)].map(x => `${esc(x.name)} · ${money(x.price)}`).join('<br>')}<br><b>Total ${money(s.price + also.reduce((a, k) => a + SVC(k).price, 0))}</b> <span class="muted">to pay on the day. One appointment.</span></p>`;
   const w = s.id === 'data' ? serviceWindow(engV(cv), r.session_date, servicedDates(multi() ? vBookings(cv) : S.bookings, services)) : null, inWin = w && r.session_date >= w.opens && r.session_date <= w.closes;
   const dataNote = s.id !== 'data' ? '' : `<div class="note"><b>Are you sure this is what you want?</b> This is a data reading only. It is not your monthly service, and you still need your service when it is due.
     ${inWin && !live('service') ? `<br><b>Your monthly service is due around ${shortDate(w.due)}</b>, and a full service includes the data reading. <button class="btn brand" id="fullSvc">Book my monthly service instead</button>` : ''}</div>`;
@@ -1586,7 +1600,7 @@ function confirmBook(r, svcFor) {
     $('conf').innerHTML = `<div class="card" id="confCard" style="border:2px solid var(--warn)"><h2>${r.request_only ? 'This day is by request only' : 'Bookings for this session have closed'}</h2>
       <p>${r.request_only ? 'Did you want to request this time? Matt will confirm it, or offer another time.' : 'Online bookings close 2 hours before. Did you want to request this time instead?'}</p>
       <div class="big">${longDate(r.session_date)}</div><div class="big t" style="color:var(--brand)">${fmtTime(r.offered_min)}</div>
-      <p><b>${esc(l.name)}</b><br>${mapLink(l)}</p><p>${esc(s.name)} · <b>${money(s.price)}</b> <span class="muted">to pay on the day</span></p>
+      <p><b>${esc(l.name)}</b><br>${mapLink(l)}</p>${whatHtml}
       <div class="note"><b>A request is not a booking.</b> Matt gets it straight away. Please do not come until he confirms it. We will email you either way.</div>
       <button class="btn brand" id="yes">Send request</button><button class="btn ghost" id="no">Back</button></div>`;
     $('confCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1595,12 +1609,12 @@ function confirmBook(r, svcFor) {
       $('yes').disabled = true; $('yes').textContent = 'Sending…';
       const { data, error } = await db.rpc('book_next_slot', { p_location: r.location_id, p_date: r.session_date, p_service: s.id, p_expected_min: r.offered_min, p_details: { ...vd, lateRequest: true } });
       if (error) { await reload(); return toast(errMsg(error), true); }
-      S.tab = 'home'; reload(data && data.status === 'confirmed' ? 'Booked. See you there.' : 'Request sent. It is not confirmed until Matt confirms it.');
+      S.svc = null; S.also = []; S.tab = 'home'; reload(data && data.status === 'confirmed' ? 'Booked. See you there.' : 'Request sent. It is not confirmed until Matt confirms it.');
     };
     return;
   }
   $('conf').innerHTML = `<div class="card" id="confCard"><h2>Confirm</h2><div class="big">${longDate(r.session_date)}</div><div class="big t" style="color:var(--brand)">${fmtTime(r.offered_min)}</div>
-    <p><b>${esc(l.name)}</b><br>${mapLink(l)}</p><p>${esc(s.name)} · <b>${money(s.price)}</b> <span class="muted">to pay on the day</span></p>
+    <p><b>${esc(l.name)}</b><br>${mapLink(l)}</p>${whatHtml}
     ${dataNote}${adv ? `<div class="note"><b>Heads up.</b> ${esc(adv.message.replace(adv.applyDate, yDate(adv.applyDate)))}
       ${adv.suggestion ? `<button class="btn brand" id="later">Book ${shortDate(adv.suggestion.row.session_date)} at ${esc(LOC(adv.suggestion.row.location_id).name)} instead</button>` : '<p>No later days are open yet. They open 3 weeks ahead.</p>'}</div>` : ''}
     <button class="btn" id="yes">${adv ? 'Book this day anyway' : s.id === 'data' ? 'Yes, book the data reading' : 'Confirm booking'}</button><button class="btn ghost" id="no">Back</button></div>`;
@@ -1612,7 +1626,7 @@ function confirmBook(r, svcFor) {
     $('yes').disabled = true; $('yes').textContent = 'Booking…';
     const { error } = await db.rpc('book_next_slot', { p_location: r.location_id, p_date: r.session_date, p_service: s.id, p_expected_min: r.offered_min, p_details: vd });
     if (error) { await reload(); return toast(errMsg(error), true); }
-    S.tab = 'home'; reload('Booked. See you there.');
+    S.svc = null; S.also = []; S.tab = 'home'; reload('Booked. See you there.');
   };
 }
 
