@@ -1600,7 +1600,9 @@ function confirmBook(r, svcFor) {
     If your handset is asking for a service now, it may be for a violation and not your monthly service.
     <br><br><b>A quick sign:</b> if the handset did not give you the "7 days until service" warning and went straight to counting days until lockout, it is most likely a violation.
     <br><br><b>To check on your handset:</b> go into the menu, choose <b>Next service</b>, then <b>Service reason</b>. It tells you what it is for.
-    <br><br>If it is a violation, go back and choose <b>Violation reset</b> instead.
+    <br><br><b>If it is not your monthly service, book the right one for this same time:</b>
+    <button class="btn brand" data-sw="vr" type="button">It is a violation. Book a violation reset (${money(SVC('vr').price)})</button>
+    <button class="btn brand" data-sw="vr-disc" type="button">It was a mechanic, battery change or flat battery. Book that reset (${money(SVC('vr-disc').price)})</button>
     <button class="btn ghost" id="chgWhat" type="button">Go back and change what I am booking</button></div>`;
   const dataNote = s.id !== 'data' ? '' : `<div class="note"><b>Are you sure this is what you want?</b> This is a data reading only. It is not your monthly service, and you still need your service when it is due.
     ${inWin && !live('service') ? `<br><b>Your monthly service is due around ${shortDate(w.due)}</b>, and a full service includes the data reading. <button class="btn brand" id="fullSvc">Book my monthly service instead</button>` : ''}</div>`;
@@ -1614,6 +1616,7 @@ function confirmBook(r, svcFor) {
     $('confCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
     $('no').onclick = () => { $('conf').innerHTML = ''; };
   if ($('chgWhat')) $('chgWhat').onclick = () => { S.svc = null; S.also = []; viewBook(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  document.querySelectorAll('#confCard [data-sw]').forEach(x => x.onclick = () => { const k = x.dataset.sw; S.svc = k; S.also = []; viewBook(); confirmBook(r, () => SVC(k)); });
     $('yes').onclick = async () => {
       $('yes').disabled = true; $('yes').textContent = 'Sending…';
       const { data, error } = await db.rpc('book_next_slot', { p_location: r.location_id, p_date: r.session_date, p_service: s.id, p_expected_min: r.offered_min, p_details: { ...vd, lateRequest: true } });
@@ -1630,6 +1633,7 @@ function confirmBook(r, svcFor) {
   $('confCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
   $('no').onclick = () => { $('conf').innerHTML = ''; };
   if ($('chgWhat')) $('chgWhat').onclick = () => { S.svc = null; S.also = []; viewBook(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  document.querySelectorAll('#confCard [data-sw]').forEach(x => x.onclick = () => { const k = x.dataset.sw; S.svc = k; S.also = []; viewBook(); confirmBook(r, () => SVC(k)); });
   if ($('later')) $('later').onclick = () => confirmBook(adv.suggestion.row, svcFor);
   if ($('fullSvc')) $('fullSvc').onclick = () => { S.svc = 'service'; viewBook(); toast('Pick a day for your monthly service'); };
   $('yes').onclick = async () => {
