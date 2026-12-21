@@ -110,6 +110,8 @@ tr.free td{color:var(--muted)}
 @media (max-width:960px){.side{position:static;max-height:none;overflow:visible}}
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 .fact{background:var(--bg);border-radius:8px;padding:7px 9px}.fact .v{font-weight:700}
+.co-line.co-main{background:var(--warn-soft);border:2px solid var(--accent);border-radius:8px;padding:10px 10px;font-weight:700;font-size:1.1rem}
+.fact.hot{background:var(--bad-soft);outline:2px solid var(--bad)}.fact.hot .v{font-size:1.1rem}
 .co-line{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line)}
 .co-total{display:flex;justify-content:space-between;font-family:var(--display);font-size:1.6rem;font-weight:700;padding-top:8px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
@@ -653,7 +655,11 @@ const LOC = id => (locations.find(l => l.id === id) || { name: id }).name;
 const SVC = id => services.find(s => s.id === id) || { id, name: id, price: 0 };
 // an extra on a sale is either a service id ('vr') or a custom line { n: name, q: quantity, p: price each }
 const bkExtras = b => (Array.isArray(b && b.details && b.details.extras) ? b.details.extras : []).filter(x => ['vr', 'vr-disc'].includes(x));   // add-ons the customer picked when booking
-const preExtras = id => { const b = (S.bookings || []).find(x => x.id === id); return b && !(b.payments || []).length && b.status !== 'cancelled' ? bkExtras(b) : []; };
+// A sale can be paid in parts (e.g. some cash, the rest on a card). While it is part-paid, booking.details.part holds what has been paid toward the sale and the lines added at checkout.
+const partOf = b => (b && b.details && b.details.part) || null;
+const realExtras = xs => (xs || []).filter(e => !(e && (e.sur || e.part)));
+const preExtras = id => { const b = (S.bookings || []).find(x => x.id === id); if (!b || b.status === 'cancelled') return [];
+  if (partOf(b)) return realExtras(partOf(b).extras); return !(b.payments || []).length ? bkExtras(b) : []; };
 // Settings saved in the database (app_settings), so they apply on every device. Defaults are used until loaded.
 const CFG = { surcharge_button: true, surcharge_pct: 0 };
 async function loadCfg() { try { const { data, error } = await db.from('app_settings').select('key,value'); if (!error) (data || []).forEach(r => { if (r.key in CFG) CFG[r.key] = r.value; }); } catch (e) {} }
@@ -1256,13 +1262,14 @@ function renderSide() {
     $('blkTools').onclick = () => { S.sel = null; renderSessionTools(b.location_id); };
     return;
   }
-  const c = b.customer || {}, d = customerDates(eng(c), b.session_date), ev = engV(c, b.vehicle), dv = customerDates(ev, b.session_date), paid = b.payments.length > 0;
+  const c = b.customer || {}, d = customerDates(eng(c), b.session_date), ev = engV(c, b.vehicle), dv = customerDates(ev, b.session_date), part = partOf(b), paid = b.payments.length > 0 && !part;
   const scrollWas = el.scrollTop;
   const gross = Math.round((b.price_cents / 100 + S.extras.reduce((a, x) => a + xPrice(x), 0)) * 100) / 100;
   const creditBal = (S.credits[b.customer_id] || 0) / 100;
   const creditUse = !paid && S.useCredit ? Math.round(Math.max(0, Math.min(creditBal, gross)) * 100) / 100 : 0;
   const total = Math.round((gross - creditUse) * 100) / 100;
   const paidTotal = b.payments.reduce((a,p)=>a+p.amount_cents,0)/100;
+  const partPaid = part ? (part.paid_cents || 0) / 100 : 0, due = Math.round((total - partPaid) * 100) / 100;   // still to pay on this sale
   const flag = profileFlag(c, b);
   const fl = floating(b), sRow = S.sessions.find(x => x.session_date === b.session_date && x.location_id === b.location_id);
   const when = isInstall(b) ? (b.details.locked ? '' : '≈ ') + fmtTime(installEstimate(b, sRow)) : fl ? '≈ ' + fmtTime((sRow && estFor(sRow).get(b.id)) ?? b.start_min) : fmtTime(b.start_min);
@@ -1272,7 +1279,7 @@ function renderSide() {
     <div style="margin:8px 0"><button class="btn ghost" id="edC" style="width:100%">Open and edit customer details</button></div>
     ${priceReqBox(c)}
     <div class="facts"><div class="fact"><div class="label">Installed</div><div class="v">${yDate(ev.installDate)}</div></div>
-      <div class="fact"><div class="label" style="color:var(--bad)">Service date</div><div class="v" style="color:var(--bad)">${(w => w ? yDate(w.due) : '—')(serviceWindow(ev, b.session_date))}</div></div>
+      <div class="fact hot"><div class="label" style="color:var(--bad)">Service date</div><div class="v" style="color:var(--bad)">${(w => w ? yDate(w.due) : '—')(serviceWindow(ev, b.session_date))}</div></div>
       <div class="fact"><div class="label">Subsidy</div><div class="v">${dv.subsidyActive ? (dv.subsidyOverdue ? 'Active<br><span class="flag" style="color:var(--warn)">15 months passed ' + yDate(dv.subsidyEnds) + ' — on until Dräger emails</span>' : dv.subsidyEnds ? 'Until ' + yDate(dv.subsidyEnds) : 'Active') : 'None'}</div></div>
       <div class="fact"><div class="label">Theft protection</div><div class="v">${ev.theftProtection ? 'Yes' : 'No'}</div></div>
       <div class="fact"><div class="label">Apply date</div><div class="v">${yDate(d.exitEligible)}${c.apply_date_set_by==='customer'?'<br><span class="flag" style="color:var(--warn)">NZTA date, set by customer</span>':''}</div></div></div>
@@ -1287,7 +1294,7 @@ function renderSide() {
     ${fl && b.approved_at ? `<div class="alert" style="background:var(--warn-soft);color:var(--ink)">Approved. The time is still approximate and locks in on the morning of the session.</div>
       <div class="grid2"><button class="btn" id="lockRem">Lock time now</button><button class="btn ghost" data-st="cancelled">Decline</button></div>` : ''}
     ${!fl && b.status === 'pencilled' ? `${b.kind === 'service' ? '<div class="alert" style="background:var(--warn-soft);color:var(--ink)">Late request, made after online bookings closed. The customer has been told not to come until you confirm. They get an email either way.</div>' : ''}${b.kind === 'service' ? confirmTimePick(b, sRow) : ''}<div class="grid2"><button class="btn brand" ${b.kind === 'service' ? 'id="cfGo"' : 'data-st="confirmed"'}>${b.kind === 'removal' ? 'Accept removal' : 'Confirm request'}</button><button class="btn ghost" data-st="cancelled">Decline</button></div>` : ''}
-    <div style="margin-top:10px">${b.details?.blank && !b.price_cents ? '' : `<div class="co-line"><span>${esc(mainName(b))}${b.details?.price_note ? `<br><span class="empty">${b.details.item_from ? `Was ${esc(b.details.item_from)}${b.details.orig_price_cents != null ? ` (${money(b.details.orig_price_cents / 100)})` : ''}` : `Changed from ${money((b.details.orig_price_cents ?? 0) / 100)}`} — ${esc(b.details.price_note)}</span>` : ''}</span>
+    <div style="margin-top:10px">${b.details?.blank && !b.price_cents ? '' : `<div class="co-line co-main"><span>${esc(mainName(b))}${b.details?.price_note ? `<br><span class="empty">${b.details.item_from ? `Was ${esc(b.details.item_from)}${b.details.orig_price_cents != null ? ` (${money(b.details.orig_price_cents / 100)})` : ''}` : `Changed from ${money((b.details.orig_price_cents ?? 0) / 100)}`} — ${esc(b.details.price_note)}</span>` : ''}</span>
         <span class="t">${money(b.price_cents/100)}${paid ? '' : ' <button class="chip" id="chgPrice" style="padding:0 8px">Edit price</button>'}</span></div><div id="priceBox"></div>`}${paid || b.kind !== 'service' || b.details?.install || b.details?.temporary || b.details?.blank ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="chip" id="chgItem">Change item</button><button class="chip" id="rmItem">Remove item</button></div><div id="itemBox"></div>`}
       ${S.extras.map((x, i) => `<div class="co-line"><span>${esc(xName(x))}${paid ? '' : ` <button class="chip" data-rx="${i}" title="Remove" style="padding:0 7px">×</button>`}</span><span class="t">${money(xPrice(x))}</span></div>`).join('')}
       ${paid && b.details?.credit_used_cents ? `<div class="co-line credit"><span>Account credit used</span><span class="t">−${money(b.details.credit_used_cents / 100)}</span></div>` : ''}
@@ -1317,7 +1324,12 @@ function renderSide() {
       <div id="undoBox" style="margin-top:8px"><button class="btn ghost" id="undoPay" style="width:100%">Cancel sale and redo</button></div>`
       : creditUse > 0 && total === 0 ? `<div style="margin-top:12px"><button class="btn" data-pay="on_account" style="width:100%">Complete — covered by account credit</button></div>`
       : `${b.bill && b.bill.status === 'sent' ? '' : `<div style="margin-top:12px"><button class="btn brand" id="plOpen" style="width:100%">Send pay link by email or text</button><div id="plBox"></div></div>`}
-        <div class="label" style="margin-top:12px">Take payment</div><div class="grid2">
+        ${part ? `<div class="alert" style="background:var(--ok-soft);color:var(--ink)">Part paid: <b>${money(partPaid)}</b> so far (${esc(b.payments.map(p => money(p.amount_cents / 100) + ' ' + PAYM(p.method)).join(', '))}).
+          <div style="font-size:1.3rem;font-weight:800;margin-top:4px">Still to pay: ${money(due)}</div>
+          <button class="chip" id="undoPay" style="margin-top:6px">Cancel these payments and redo the sale</button><div id="undoBox"></div></div>` : ''}
+        <div class="label" style="margin-top:12px">Take payment</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 6px"><b>Paying now $</b><input id="payAmt" type="number" inputmode="decimal" step="0.01" min="0.01" value="${Math.max(0, due).toFixed(2)}" style="width:120px;font-size:1.2rem;font-weight:700" aria-label="Amount being paid now">
+          <span class="empty">Change this for a part payment, then tap how they are paying. What is left shows here after.</span></div><div class="grid2">
         ${[['card_terminal','EFTPOS'],...(CFG.surcharge_button ? [['tap_to_pay','Surcharged card' + (surPct() ? ' +' + surPct() + '%' : '')]] : []),['cash','Cash'],['on_account','On account']].map(([v,l],i)=>`<button class="btn ${i?'ghost':''}" data-pay="${v}">${l}</button>`).join('')}</div>
         <div class="grid2"><button class="btn ghost" data-st="arrived">Arrived</button><button class="btn ghost" data-st="no_show">No-show</button></div>
         <div style="margin-top:6px"><button class="btn ghost" data-st="cancelled" style="width:100%">Cancel booking</button></div>`}`;
@@ -1412,6 +1424,11 @@ function renderSide() {
     toast('Time locked in — services now book around it'); await loadBookings(true); renderRun();
   };
   el.querySelectorAll('[data-pay]').forEach(x => x.onclick = () => {
+    const box = $('payAmt'), amt = box ? Math.round(parseFloat(box.value || '0') * 100) / 100 : due;
+    if (box && !(amt > 0)) return toast('Enter how much they are paying now', true);
+    if (amt > due + 0.005) return toast(`That is more than the ${money(due)} still to pay`, true);
+    // a part payment, or the last payment of a part-paid sale
+    if (part || amt < due - 0.005) return takePart(b, x.dataset.pay, amt, due, creditUse);
     if (x.dataset.pay !== 'tap_to_pay' || !surPct()) return takePayment(b, x.dataset.pay, total, creditUse);
     // a surcharge percentage is set: add it as its own line so the sale matches what the terminal takes
     const had = S.extras.filter(e => e && e.sur).reduce((a, e) => a + xPrice(e), 0), base = Math.round((total - had) * 100) / 100;
@@ -1569,13 +1586,14 @@ async function undoPayment(b) {
   const { error } = await db.from('payments').delete().eq('booking_id', b.id);
   if (error) return toast(errMsg(error), true);
   // give back any account credit this sale used
-  const { credit_used_cents, ...restDetails } = b.details || {};
+  const { credit_used_cents, part: _part, ...restDetails } = b.details || {};
   if (credit_used_cents) await db.from('customer_credits').delete().eq('booking_id', b.id).lt('amount_cents', 0);
-  await db.from('bookings').update({ status: 'arrived', ...(credit_used_cents ? { details: restDetails } : {}) }).eq('id', b.id);
+  await db.from('bookings').update({ status: 'arrived', ...(credit_used_cents || _part ? { details: restDetails } : {}) }).eq('id', b.id);
   S.useCredit = !!credit_used_cents;
   const pr = b.payments[0]?.provider_ref || '';
   S.extras = pr.startsWith('extras2:') ? (() => { try { return JSON.parse(pr.slice(8)); } catch (e) { return []; } })()
     : pr.startsWith('extras:') ? pr.slice(7).split(',') : [];
+  S.extras = realExtras(S.extras);
   toast('Sale cancelled — redo it below'); await loadBookings(); renderRun();
 }
 
@@ -1631,6 +1649,36 @@ async function removeItem(b, why) {
   const { error } = await db.from('bookings').update({ service_id: 'labour', price_cents: 0, details: d }).eq('id', b.id);
   if (error) return toast(errMsg(error), true);
   toast('Item removed. The appointment is kept'); await loadBookings(true); renderRun();
+}
+// One part of a sale paid in parts. Each part is its own payment (so cash and card totals stay right) and gets its own receipt,
+// which lists the sale, then takes off what was paid earlier and what is still to pay, so it adds up to this payment.
+async function takePart(b, method, amt, due, creditUse = 0) {
+  if (creditUse > 0) return toast('Untick account credit to take a part payment', true);
+  if (method === 'on_account') return toast('Part payments are for money taken now. Use EFTPOS, card or cash', true);
+  const prior = (partOf(b) || {}).paid_cents || 0, amtC = Math.round(amt * 100), afterC = Math.round(due * 100) - amtC;
+  const real = realExtras(S.extras), feeC = method === 'tap_to_pay' && surPct() ? Math.round(amtC * surPct() / 100) : 0;
+  if (!confirm(`${afterC > 0 ? 'Part payment' : 'Last payment'} by ${PAYM(method)}.\n\nPaying now ${money(amtC / 100)}${feeC ? ` + ${surPct()}% surcharge ${money(feeC / 100)} = ${money((amtC + feeC) / 100)}` : ''}\n${afterC > 0 ? 'Still to pay after this: ' + money(afterC / 100) : 'This pays the sale in full.'}\n\nRecord it?`)) return;
+  const lines = [...real];
+  if (feeC) lines.push({ n: `Card surcharge ${surPct()}%`, q: 1, p: feeC / 100, sur: true });
+  if (prior) lines.push({ n: 'Less: paid earlier', q: 1, p: -prior / 100, part: true });
+  if (afterC > 0) lines.push({ n: 'Less: still to pay', q: 1, p: -afterC / 100, part: true });
+  document.querySelectorAll('[data-pay]').forEach(x => x.disabled = true);
+  const back = b.session_date < nzToday() ? { taken_at: b.session_date + 'T12:00:00+13:00' } : {};
+  const { error } = await db.from('payments').insert({ ...back, booking_id: b.id, customer_id: b.customer_id, amount_cents: amtC + feeC, method, provider_ref: lines.length ? 'extras2:' + JSON.stringify(lines) : null });
+  if (error) { document.querySelectorAll('[data-pay]').forEach(x => x.disabled = false); return toast(errMsg(error), true); }
+  const { part: _was, ...rest } = b.details || {};
+  if (afterC > 0) {
+    const r = await db.from('bookings').update({ status: 'arrived', details: { ...rest, part: { paid_cents: prior + amtC, extras: real } } }).eq('id', b.id);
+    if (r.error) toast('Payment recorded, but the amount left could not be saved: ' + errMsg(r.error), true);
+    S.extras = real; toast(`Paid ${money((amtC + feeC) / 100)}. Still to pay ${money(afterC / 100)}`);
+  } else {
+    const billIds = real.filter(x => x && x.bill).map(x => x.bill);
+    if (billIds.length) await db.from('bills').update({ status: 'paid', paid_at: new Date().toISOString(), stripe_ref: 'in person' }).in('id', billIds).eq('status', 'sent');
+    const r = await db.from('bookings').update({ status: 'completed', details: rest }).eq('id', b.id);
+    if (r.error) toast('Payment recorded, but the sale could not be marked complete: ' + errMsg(r.error), true);
+    S.extras = []; S.useCredit = false; toast(`Paid ${money((amtC + feeC) / 100)}. Sale paid in full`);
+  }
+  await loadBookings(); renderRun();
 }
 async function takePayment(b, method, total, creditUse = 0) {
   if (total < 0) return toast('Total is below $0 — reduce the discount', true);
