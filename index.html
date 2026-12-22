@@ -133,6 +133,7 @@ details.fold>summary::-webkit-details-marker{display:none}
 .pay{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.pay .btn{min-height:52px;font-size:1.05rem;white-space:normal}
 .payhead{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}.payhead input{width:130px;font-size:1.25rem;font-weight:700;text-align:right}
 .gstrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mv{border:2px solid var(--brand);border-radius:10px;padding:10px 12px;margin:4px 0 10px}.mv select,.mv input{width:100%}.mv .label{display:block;margin:10px 0 4px}.mv .times{display:flex;flex-wrap:wrap;gap:6px}.mv .times .chip{min-width:78px;justify-content:center}.mv .chip.on{background:var(--brand);color:var(--panel);border-color:var(--brand);font-weight:700}
 .todo{background:var(--warn-soft);border:2px solid var(--accent);border-radius:12px;padding:0 14px;margin-top:10px}.todo>summary{cursor:pointer;padding:11px 0;font-weight:700}
 .guide{border-top:1px solid var(--line)}.guide summary{cursor:pointer;padding:11px 0;font-weight:700}.guide ol{margin:0 0 12px;padding-left:22px}.guide li{margin:5px 0}.guide p{margin:0 0 12px}
 </style>
@@ -808,7 +809,10 @@ async function loadUnfinished() {
   try {
     const { data, error } = await db.from('bookings').select('id,session_date,location_id,service_id,price_cents,status,kind,details,customer:customers(first_name,last_name)')
       .gte('session_date', '2026-11-17').lt('session_date', nzToday()).in('status', ['confirmed', 'arrived', 'pencilled']).order('session_date').limit(200);
-    if (!error) S.unfinished = (data || []).filter(b => !isBlock(b));
+    if (error) return;
+    const open = (data || []).filter(b => !isBlock(b)); let paidIds = new Set();
+    if (open.length) { const p = await db.from('payments').select('booking_id').in('booking_id', open.map(b => b.id)); if (p.error) return; paidIds = new Set((p.data || []).map(x => x.booking_id)); }
+    S.unfinished = open.filter(b => partOf(b) || !paidIds.has(b.id));
   } catch (e) {}
 }
 function unfinishedHtml() {
@@ -903,7 +907,7 @@ function render() {
 }
 
 // ---------- how-to guides for the run sheet ----------
-const GUIDES = [["Take a payment", ["Tap the customer on the run sheet.", "Check the item and price in the orange box. Tap Edit price or Change item if it is wrong.", "Add anything extra, such as a violation reset or mouthpieces.", "Tap how they paid. The receipt is emailed by itself."]], ["Take part cash, part card", ["Change the amount in the Paying now box to what they are paying first.", "Tap how they paid that part. What is left shows straight away.", "Do the same for the next part, until nothing is left.", "They get one receipt at the end showing each part."]], ["Surcharged card (payWave, credit card, Afterpay)", ["Tap Surcharged card. The app adds the percentage from Settings as its own line.", "Check the total it shows matches the terminal before you say yes.", "To change the percentage or hide the button, go to Settings."]], ["Fix a sale I put through wrong", ["Tap the customer, then Cancel sale and redo.", "Refund any card payment on the terminal yourself. The app can't do that part.", "Put the sale through again."]], ["Put through a job from another day", ["Go to Customers and find the person.", "Tap + New sale and pick the date you did the job.", "Choose what it was, then take the payment. The receipt carries the date you picked."]], ["Someone turns up without a booking", ["On that session tap + Walk-in sale.", "Find the customer, pick what they are having, then take the payment."]], ["Approve a removal", ["Tap the removal on the run sheet and look at the licence or approval photo.", "Tap Approve removal. The time stays approximate until the morning.", "To fix the time sooner, tap Lock time now."]], ["Close a day, or move it for a holiday", ["Go to Schedule and choose Cancel this day, then the location and date.", "To run it on another day, choose Add an extra session.", "Customers already booked are not told by the app. Text them from the session first."]], ["Text everyone in a session", ["On that session tap Text this session.", "Write the message, check who it goes to, then send it."]], ["Move someone's next service date", ["Tap the customer on the run sheet.", "Open Next service due and pick the new date.", "Only that one month moves. Their reminders follow the new date."]], ["Sign up a new customer", ["Send them book.waikatointerlocks.co.nz/?new by text or email.", "Their details show under Customers, New enquiries."]], ["Send training or a form to sign", ["Go to Customers and open the person.", "Tap Documents, then send the training, a PDF to sign, or the unauthorised removal form."]]];
+const GUIDES = [["Change someone's booking time", ["Tap the customer on the run sheet, then Change time.", "Pick the day and place, then a free time. You can also type any time.", "Choose whether to email them, text them, or not tell them.", "Tap Move. Their reminders and your Google calendar follow the new time."]], ["Take a payment", ["Tap the customer on the run sheet.", "Check the item and price in the orange box. Tap Edit price or Change item if it is wrong.", "Add anything extra, such as a violation reset or mouthpieces.", "Tap how they paid. The receipt is emailed by itself."]], ["Take part cash, part card", ["Change the amount in the Paying now box to what they are paying first.", "Tap how they paid that part. What is left shows straight away.", "Do the same for the next part, until nothing is left.", "They get one receipt at the end showing each part."]], ["Surcharged card (payWave, credit card, Afterpay)", ["Tap Surcharged card. The app adds the percentage from Settings as its own line.", "Check the total it shows matches the terminal before you say yes.", "To change the percentage or hide the button, go to Settings."]], ["Fix a sale I put through wrong", ["Tap the customer, then Cancel sale and redo.", "Refund any card payment on the terminal yourself. The app can't do that part.", "Put the sale through again."]], ["Put through a job from another day", ["Go to Customers and find the person.", "Tap + New sale and pick the date you did the job.", "Choose what it was, then take the payment. The receipt carries the date you picked."]], ["Someone turns up without a booking", ["On that session tap + Walk-in sale.", "Find the customer, pick what they are having, then take the payment."]], ["Approve a removal", ["Tap the removal on the run sheet and look at the licence or approval photo.", "Tap Approve removal. The time stays approximate until the morning.", "To fix the time sooner, tap Lock time now."]], ["Close a day, or move it for a holiday", ["Go to Schedule and choose Cancel this day, then the location and date.", "To run it on another day, choose Add an extra session.", "Customers already booked are not told by the app. Text them from the session first."]], ["Text everyone in a session", ["On that session tap Text this session.", "Write the message, check who it goes to, then send it."]], ["Move someone's next service date", ["Tap the customer on the run sheet.", "Open Next service due and pick the new date.", "Only that one month moves. Their reminders follow the new date."]], ["Sign up a new customer", ["Send them book.waikatointerlocks.co.nz/?new by text or email.", "Their details show under Customers, New enquiries."]], ["Send training or a form to sign", ["Go to Customers and open the person.", "Tap Documents, then send the training, a PDF to sign, or the unauthorised removal form."]]];
 function renderGuide() {
   $('body').innerHTML = `<div class="panel" style="max-width:680px;margin-top:14px"><button class="chip" id="gBack">← Back to the run sheet</button><h2 style="margin-top:12px">How to</h2><p class="empty">Tap the job you want to do.</p>
     ${GUIDES.map(([t, st]) => `<details class="guide"><summary>${esc(t)}</summary><ol>${st.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`).join('')}</div>`;
@@ -1319,7 +1323,7 @@ function renderSide() {
   const flag = profileFlag(c, b);
   const fl = floating(b), sRow = S.sessions.find(x => x.session_date === b.session_date && x.location_id === b.location_id);
   const when = isInstall(b) ? (b.details.locked ? '' : '≈ ') + fmtTime(installEstimate(b, sRow)) : fl ? '≈ ' + fmtTime((sRow && estFor(sRow).get(b.id)) ?? b.start_min) : fmtTime(b.start_min);
-  el.innerHTML = `<div class="label">${esc(LOC(b.location_id))} · ${longDate(b.session_date)} · <span class="t">${when}</span></div>
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="label">${esc(LOC(b.location_id))} · ${longDate(b.session_date)} · <span class="t">${when}</span></span>${canMove(b) ? '<button class="chip" id="mvOpen" style="border-color:var(--brand);color:var(--brand);font-weight:700;flex:none">Change time</button>' : ''}</div><div id="mvBox"></div>
     <h2 style="font-size:1.5rem;cursor:pointer" id="edN" title="Open customer details">${esc(fullName(c))} <span style="font-size:1rem;color:var(--brand)">✎</span></h2>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 8px"><span><span class="empty">${esc(c.mobile || '')}</span>${b.vehicle || c.vehicle ? `<br><b>Vehicle: ${esc(vLabel(c, b.vehicle))}</b>` : ''}</span><button class="chip" id="edC">Customer details</button></div>
     ${priceReqBox(c)}
@@ -1378,6 +1382,7 @@ function renderSide() {
         <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="chip" data-st="arrived">Arrived</button><button class="chip" data-st="no_show">No-show</button><button class="chip" data-st="cancelled" style="color:var(--bad);margin-left:auto">Cancel booking</button></div>`}
     ${ndHtml && !ndUrgent ? `<details class="more" id="ndFold" ${S.ndOpen ? 'open' : ''}><summary>Next service due: ${ndDue || ''}</summary>${ndHtml}</details>` : ''}`;
   el.scrollTop = scrollWas;
+  if ($('mvOpen')) $('mvOpen').onclick = () => { if ($('mvBox').innerHTML) { $('mvBox').innerHTML = ''; return; } moveBooking(b); };
   if (isInstall(b)) wireInstall(b);
   if ($('moreBox')) $('moreBox').ontoggle = () => { S.moreOpen = $('moreBox').open; };
   if ($('ndFold')) $('ndFold').ontoggle = () => { S.ndOpen = $('ndFold').open; };
@@ -1641,6 +1646,81 @@ async function undoPayment(b) {
     : pr.startsWith('extras:') ? pr.slice(7).split(',') : [];
   S.extras = realExtras(S.extras);
   toast('Sale cancelled — redo it below'); await loadBookings(); renderRun();
+}
+
+// ---------- move a booking to another time, day or place ----------
+const canMove = b => !isBlock(b) && b.source !== 'walkin' && (['confirmed', 'arrived'].includes(b.status) || (b.status === 'pencilled' && b.kind === 'removal'));
+async function moveBooking(b) {
+  const box = $('mvBox'), c = b.customer || {}, rem = b.kind === 'removal', inst = isInstall(b), loose = rem || inst;
+  box.innerHTML = '<div class="mv empty">Loading times…</div>';
+  const today = nzToday(), { data: ss, error } = await db.rpc('sessions_between', { from_date: today < b.session_date ? today : b.session_date, to_date: shiftDay(today, 70) });
+  if (!$('mvBox') || $('mvBox') !== box) return;
+  if (error) { box.innerHTML = ''; return toast('Could not load the sessions: ' + errMsg(error), true); }
+  const key = x => x.location_id + '|' + x.session_date, here = b.location_id + '|' + b.session_date;
+  const list = (ss || []).filter(x => x.session_date >= today || key(x) === here);
+  if (!list.some(x => key(x) === here)) list.unshift({ location_id: b.location_id, session_date: b.session_date, start_min: b.start_min, end_min: b.start_min + 5, slot_mins: 5 });
+  let pick = null, busy = new Set(), sess = null, seq = 0;   // pick: minutes, 'loose' = approximate, null = nothing chosen yet
+  const wasLoose = inst ? !b.details.locked : rem && !b.time_locked, mayFix = !rem || !!b.approved_at, hasMail = !!c.email, hasMob = !!c.mobile;
+  box.innerHTML = `<div class="mv"><label class="label" for="mvS" style="margin-top:0">Day and place</label>
+    <select id="mvS">${list.map(x => `<option value="${esc(key(x))}" ${key(x) === here ? 'selected' : ''}>${longDate(x.session_date)} · ${esc(LOC(x.location_id))}${key(x) === here ? ' (now)' : ''}</option>`).join('')}</select>
+    <div class="label">New time</div><div class="times" id="mvT"></div>
+    ${mayFix ? '<label class="label" for="mvX">Or type any time</label><input id="mvX" type="time" step="300">' : '<div class="empty" style="margin-top:6px">Approve the removal first if you want to fix an exact time.</div>'}
+    <label class="label" for="mvTell">Let them know</label><select id="mvTell">${hasMail ? `<option value="email">Email ${esc(c.email)}</option>` : ''}${hasMob ? `<option value="text">Text ${esc(c.mobile)}</option>` : ''}<option value="">Don't tell them</option></select>
+    <button class="btn" id="mvGo" style="width:100%;margin-top:12px;white-space:normal" disabled>Pick a new time</button></div>`;
+  const at = () => $('mvS').value.split('|'), same = () => $('mvS').value === here;
+  const noChange = () => same() && (pick === 'loose' ? wasLoose : !wasLoose && pick === b.start_min);
+  const label = () => {
+    const go = $('mvGo'); go.disabled = pick === null || noChange();
+    go.textContent = pick === null ? 'Pick a new time' : noChange() ? 'That is their time now' : `Move to ${longDate(at()[1])}${pick === 'loose' ? ', time approximate' : ', ' + fmtTime(pick)}${{ email: ' and email them', text: ' and text them' }[$('mvTell').value] || ''}`;
+  };
+  const len = Math.max(5, b.duration_mins || 5), clash = t => { if (inst) return false; for (let x = t; x < t + (rem ? len : 5); x++) if (busy.has(x)) return true; return false; };
+  const draw = () => {
+    const ts = []; if (!inst) for (let t = sess.start_min; t < sess.end_min; t += sess.slot_mins || 5) if (!clash(t) || (same() && t === b.start_min)) ts.push(t);
+    $('mvT').innerHTML = (loose ? `<button class="chip ${pick === 'loose' ? 'on' : ''}" data-mt="loose">After the session (approximate)</button>` : '')
+      + (mayFix ? ts.map(t => `<button class="chip t ${pick === t ? 'on' : ''}" data-mt="${t}">${fmtTime(t)}${same() && !wasLoose && t === b.start_min ? ' now' : ''}</button>`).join('') : '')
+      || '<span class="empty">That session is full. Type a time below, or pick another day.</span>';
+    $('mvT').querySelectorAll('[data-mt]').forEach(x => x.onclick = () => { pick = x.dataset.mt === 'loose' ? 'loose' : +x.dataset.mt; if ($('mvX')) $('mvX').value = ''; draw(); label(); });
+  };
+  const load = async () => {
+    const my = ++seq, [loc, date] = at(); sess = list.find(x => key(x) === $('mvS').value); pick = null; label();
+    if ($('mvX')) $('mvX').value = '';
+    $('mvT').innerHTML = '<span class="empty">Loading times…</span>';
+    const q = await db.from('bookings').select('id,start_min,duration_mins,kind,time_locked,details,status').eq('location_id', loc).eq('session_date', date).neq('status', 'cancelled');
+    if (my !== seq || !$('mvT')) return;
+    if (q.error) { $('mvT').innerHTML = '<span class="empty">Could not load the times. Pick the day again.</span>'; return; }
+    busy = new Set(); q.data.filter(x => x.id !== b.id && x.time_locked !== false).forEach(x => { for (let t = x.start_min; t < x.start_min + (x.kind === 'removal' ? x.duration_mins || 15 : 5); t++) busy.add(t); });
+    draw();
+  };
+  $('mvS').onchange = load;
+  $('mvTell').onchange = label;
+  if ($('mvX')) $('mvX').onchange = () => {
+    if (!$('mvX').value) { pick = null; draw(); return label(); }
+    const t = hmOf($('mvX').value); if (clash(t)) { $('mvX').value = ''; pick = null; draw(); label(); return toast('Someone already has ' + fmtTime(t), true); }
+    pick = t; draw(); label();
+  };
+  $('mvGo').onclick = async () => {
+    const [loc, date] = at(), tell = $('mvTell').value, fixed = pick !== 'loose', newDay = date !== b.session_date;
+    if (date < today && !confirm('That day has already been. Move it anyway?')) return;
+    const upd = { location_id: loc, session_date: date, start_min: fixed ? pick : inst ? sess.end_min + (b.details.travel ?? 30) : sess.end_min, email_30min_at: null };
+    if (newDay) Object.assign(upd, { email_day_before_at: null, reminder_sent_at: null });
+    if (newDay && date > today && b.status === 'arrived') upd.status = 'confirmed';
+    if (rem) upd.time_locked = fixed;
+    if (inst) upd.details = { ...b.details, locked: fixed };
+    $('mvGo').disabled = true; $('mvGo').textContent = 'Moving…';
+    const { data: done, error } = await db.from('bookings').update(upd).eq('id', b.id).eq('status', b.status).select('id');
+    if (error || !done?.length) { const m = error ? errMsg(error) : ''; label(); return toast(/duplicate|unique/i.test(m) ? 'Someone just took that time. Pick another' : m || 'This booking has changed since you opened it. Tap Refresh', true); }
+    const when = `${longDate(date)} ${fixed ? 'at' : 'at about'} ${fmtTime(upd.start_min)}`; let note = '';
+    if (tell) {
+      const l = locations.find(x => x.id === loc) || {}, what = rem ? 'interlock removal' : inst ? 'interlock install' : 'interlock booking', place = inst ? b.details.place || '' : [LOC(loc), l.address].filter(Boolean).join(', ');
+      const body = `Hi ${c.first_name || 'there'}, your ${what} has been moved to ${when}${place ? ', ' + place : ''}.${fixed ? '' : ' The time is approximate until that morning.'} If that doesn't suit, text Matt on 027 264 6986.`;
+      const q = tell === 'email' ? await db.rpc('staff_email_customer', { p_customer: c.id, p_subject: `Your ${what} has moved to ${when}`, p_body: body }) : await db.rpc('staff_text_customer', { p_customer: c.id, p_body: body });
+      note = q.error ? `. They were NOT told: ${errMsg(q.error)}` : tell === 'email' ? '. Email sent' : '. Text sent';
+    }
+    S.date = S.picked = date; await loadSessions(); if (S.date !== date) return;
+    S.sel = S.bookings.some(x => x.id === b.id) ? b.id : null; if (S.sel) S.extras = preExtras(b.id); renderRun();
+    toast(`Moved to ${when}${note}`, /NOT told/.test(note));
+  };
+  load();
 }
 
 // Confirming a request: pick the time they get (defaults to what they asked for). Taken times can't be picked.
