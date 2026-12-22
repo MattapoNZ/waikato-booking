@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Interlocks">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap">
 <style>
 :root{--bg:#f3f4f2;--panel:#fff;--ink:#18232b;--muted:#5d6b73;--line:#dde2e0;--accent:#d98a00;--accent-ink:#1b1300;--brand:#1f4d5c;--brand-soft:#e3eef0;
  --ok:#2f7d4f;--ok-soft:#e2f2e8;--warn:#a35f00;--warn-soft:#fbefd9;--bad:#b3362d;--bad-soft:#f8e3e1;
@@ -27,7 +27,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--body);p
 #app{max-width:560px;margin:0 auto}
 h1,h2,h3{font-family:var(--display);margin:0;line-height:1.15} h1{font-size:1.7rem;padding:18px 0 4px} h2{font-size:1.25rem;margin-bottom:6px}
 p{margin:6px 0}
-.t{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.t{font-variant-numeric:tabular-nums;white-space:nowrap}
 .muted{color:var(--muted);font-size:.92rem}
 button{font:inherit;cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -66,6 +66,18 @@ nav button[data-tab="home"]{--c:#1f6f8b}nav button[data-tab="book"]{--c:#2e8540}
 .toast.bad{background:var(--bad);color:#fff}
 a{color:var(--brand)}
 @media (prefers-reduced-motion:no-preference){.card{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
+/* folding cards, quick tiles and step-by-step guides */
+details.card>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:28px}
+details.card>summary::-webkit-details-marker{display:none}details.card>summary h2{margin:0}
+details.card>summary::after{content:"";width:10px;height:10px;flex:none;border-right:3px solid var(--brand);border-bottom:3px solid var(--brand);transform:rotate(45deg);margin:-5px 5px 0 0}
+details.card[open]>summary::after{transform:rotate(-135deg);margin-top:5px}details.card[open]>summary{margin-bottom:10px}
+details.card>summary .muted{display:block;font-family:var(--body);font-weight:400;margin-top:3px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.tile{display:flex;align-items:center;gap:10px;min-height:64px;text-align:left;background:var(--panel);color:var(--ink);border:2px solid var(--brand);border-radius:14px;padding:10px 12px;font-weight:700;line-height:1.2;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.tile svg{width:26px;height:26px;flex:none;stroke:var(--brand);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.steps{margin:0;padding:0;list-style:none;counter-reset:st}.steps li{counter-increment:st;position:relative;padding:4px 0 10px 40px}
+.steps li::before{content:counter(st);position:absolute;left:0;top:2px;width:28px;height:28px;border-radius:50%;background:var(--brand);color:var(--panel);font-weight:700;text-align:center;line-height:28px;font-size:.95rem}
+details.guide{border-top:1px solid var(--line)}#trFold>#trCard{border:0;box-shadow:none;padding:0;margin:0}#trFold>#trCard>h2{display:none}details.guide>summary{cursor:pointer;padding:13px 0;font-weight:700}
 </style>
 </head>
 <body>
@@ -629,7 +641,7 @@ async function renderPay(token) {
   pb.innerHTML = `<p class="muted">${v.first_name ? 'Hi ' + esc(v.first_name) + ', your bill:' : 'Your bill:'}</p><h2>${esc(v.description)}</h2>
     <p style="font-size:1.7rem;margin:6px 0"><b>${amt}</b> <span class="muted" style="font-size:.9rem">incl. GST</span></p>
     <div class="slot"><span>Pay by card online<br><span class="muted">includes a 2.5% card fee of ${money(fee / 100)}</span></span><b class="t">${money((v.amount_cents + fee) / 100)}</b></div>
-    <div class="slot"><span>Pay in person at your next visit<br><span class="muted">EFTPOS, cash or Afterpay. No card fee</span></span><b class="t">${amt}</b></div>
+    <div class="slot"><span>Pay in person at your next visit<br><span class="muted">EFTPOS or cash. No card fee</span></span><b class="t">${amt}</b></div>
     ${done ? '<div class="note">We have not seen the payment yet. If you just paid, wait a minute and reload this page before trying again.</div>' : ''}
     <button class="btn brand" id="payGo">Pay ${money((v.amount_cents + fee) / 100)} by card</button>
     <p class="muted" style="margin-top:10px">You pay on Stripe's secure page. We never see your card details. The card fee covers what the card company charges us.</p>`;
@@ -787,7 +799,7 @@ async function start0() {
     if (!toTrain && goTo === 'rem') S.tab = 'rem';
     if (!toTrain && goTo === 'svc') { S.tab = 'book'; S.svc = 'service'; }
     render();
-    if (toTrain) setTimeout(() => $('trCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    if (toTrain) setTimeout(() => showCard('trCard'), 300);
   } catch (e) { renderLogin(errMsg(e)); }
 }
 
@@ -983,8 +995,8 @@ const FAQ = [
     ['What happens if I miss it?', 'The vehicle will not start until it has been serviced. You may need an unlock code from Dräger (0800 372 437) or a tow, at your cost, so it pays to book on time.']]],
   ['Costs and payments', [
     ['What does it cost?', 'A monthly rental that includes the regular service, plus the install. Your price is on the Home tab. If you have the subsidy or theft protection your price reflects that. Extra fees can apply for missed appointments, violation resets, call-outs and lockouts. See the Dräger fees and charges sheet above.'],
-    ['How can I pay?', 'At your visit by EFTPOS, cash or Afterpay, with no extra fee. Or by card online from the link we send you, which adds a 2.5% card fee.'],
-    ['Do you take Afterpay?', 'Yes. Let Matt know at your visit.'],
+    ['How can I pay?', 'At your visit by EFTPOS or cash with no extra fee. PayWave, credit cards and Afterpay add a small card surcharge. You can also pay by card online from the link we send you, which adds a 2.5% card fee.'],
+    ['Do you take Afterpay?', 'Yes. Let Matt know at your visit. A small card surcharge applies.'],
     ['What is theft protection?', 'An optional monthly extra from Dräger that covers replacing the interlock if it is stolen or damaged by vandals. To cancel it, use the form in Paperwork above.']]],
   ['Finishing the programme', [
     ['How do I get it taken off?', 'Once you reach your apply date, book a visit so we can read the data, then apply to NZTA within 48 hours (24 is best). This app shows the link after your visit. When NZTA approves it, book your removal here.'],
@@ -1009,7 +1021,7 @@ const TRAINING = [
   ['smoke', 'I understand that I cannot blow cigar or cigarette smoke into the Dräger Interlock. Doing so may damage the device which I will be charged for and could result in recording a violation.', 'Smoke can damage the handset. You would be charged for the damage, and it could record a violation.'],
   ['retests', 'I will complete ALL retests when requested and I understand that a missed retest will result in a violation being recorded and the device alarm will sound. When a retest request occurs, I understand that I must pull my vehicle over to the side of the road when safe to do so, before supplying a breath test. I have been instructed not to leave the vehicle running unattended as this action may result in me missing a retest.', 'A missed retest is recorded as a violation and the alarm sounds. If you leave the engine running and walk away, you can miss a retest without knowing.'],
   ['extend', 'I understand that my interlock period may be extended as a result of non-compliance.', 'Violations are reported to NZTA and can push out the date you can apply to exit.'],
-  ['paybefore', 'I understand that all costs associated with installation, rental, servicing and removal of the device must be paid before each activity is performed.', 'Pay at the visit by EFTPOS, cash or Afterpay, or online by card (2.5% card fee).'],
+  ['paybefore', 'I understand that all costs associated with installation, rental, servicing and removal of the device must be paid before each activity is performed.', 'Pay at the visit by EFTPOS or cash. PayWave, credit cards and Afterpay add a small surcharge, and paying online by card adds a 2.5% card fee.'],
   ['rental', 'I will be required to pay the monthly rental fee, for every month that the Dräger Interlock is in my possession, regardless of whether the vehicle is driven or in a service lockout.', 'Rent stops only when the interlock is removed.'],
   ['data', 'I understand that I am responsible for all data recorded by the Dräger Interlock and will be reported as my data.', 'That includes when someone else drives. Make sure anyone who drives knows how to use it.'],
   ['nextservice', 'I understand how the Next Service Date (servicing requirements) operates and how it is displayed on the Dräger Interlock.', 'The screen starts reminding you 7 days before your due date, and you have about a week after it before it locks out. Your due date is on the Home tab.'],
@@ -1124,15 +1136,33 @@ function wireTraining(signedIn) {
   });
 }
 
+// ---------- step-by-step guides ----------
+const GUIDES = [["service", "Book your monthly service", ["Tap Book, then Monthly service.", "Pick the day and place that suits. Each day shows one time, the next free spot.", "Tap Book, check the details, then Confirm booking.", "It shows on your Home tab. Pay on the day."], ["book", "Go to Book"]], ["asking", "My handset is asking for a service", ["On the handset open the menu, choose Next service, then Service reason. It tells you what it is for.", "If it is your monthly service, book a Monthly service.", "If it is a violation, book a Violation reset.", "If the battery went flat, or a mechanic worked on it, book the Reset after a mechanic or battery change.", "Already have a service booked? Don't book again. Tell Matt on the day and the reset is done at that visit.", "The date on your handset is the one that counts. If it doesn't match this app, text Matt."], ["book", "Go to Book"]], ["locked", "I'm locked out or it won't start", ["Call Dräger on 0800 372 437. Only they can give an unlock code.", "Once it is going, book in here for the service or reset it needs.", "If you can't get to a session, ask for a call-out on the Requests tab."], null], ["change", "Change or cancel a booking", ["On the Home tab find your booking and tap Cancel this booking.", "Say why, then confirm.", "Book the new day. Cancel at least 24 hours ahead, because a missed appointment can be charged."], ["home", "Go to Home"]], ["exit", "Get the interlock taken off", ["Wait for your apply date. It is on the Home tab.", "On or after that date, book a service or a data reading.", "Apply to NZTA within 24 hours of that visit if you can. 48 hours is the limit. The link shows on your Home tab after the visit.", "When NZTA approves it, get your zero alcohol licence and take a photo of it.", "Go to Removals, pick a day and add the photo. Matt approves it and confirms the time that morning."], ["rem", "Go to Removals"]], ["declined", "NZTA declined my application", ["Find the date of your last violation in the email from NZTA.", "Go to the Me tab, open Apply date, and enter it.", "We work out your new apply date, which is 6 months after it."], ["me", "Go to Me"]], ["vehicle", "I'm changing vehicles", ["Tell Matt before you change. Never move the interlock yourself.", "Go to Requests and tap Move it to another vehicle.", "Fill in the new vehicle and when suits. Matt gets back to you with a time."], ["more", "Go to Requests"]], ["mechanic", "My car is going to the mechanic", ["Tell the mechanic about the interlock and leave a clean mouthpiece.", "If the battery needs disconnecting, call Dräger on 0800 372 437 first.", "Keep the receipt. It shows when the vehicle was with them.", "If the handset then asks for a service, book the Reset after a mechanic or battery change."], null]];
+const linkPhone = t => esc(t).replace(/0800 372 437/g, '<a href="tel:0800372437">0800 372 437</a>');
+const guidesHtml = signedIn => `<div class="card" id="guides"><h2>How do I…</h2>${GUIDES.map(([id, t, st, go]) => `<details class="guide" id="g-${id}"><summary>${esc(t)}</summary>
+  <ol class="steps">${st.map(x => `<li>${linkPhone(x)}</li>`).join('')}</ol>${signedIn && go ? `<button class="btn brand" data-go-tab="${go[0]}" style="margin:0 0 14px">${esc(go[1])}</button>` : ''}</details>`).join('')}</div>`;
+function wireGuides() { document.querySelectorAll('[data-go-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.goTab; S.confirm = null; render(); scrollTo(0, 0); }); }
+function openGuide(id) { S.tab = 'help'; render(); setTimeout(() => showCard('g-' + id), 60); }
+// scroll to a card, opening it (and anything it sits inside) first
+function showCard(id, focusId) {
+  const el = $(id); if (!el) return;
+  for (let d = el.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (focusId) $(focusId)?.focus({ preventScroll: true });
+}
+// a card that folds away: title, one line on what it is for, contents
+const foldCard = (id, title, sub, inner, open) => `<details class="card" id="${id}" ${open ? 'open' : ''}><summary><h2>${title}${sub ? `<span class="muted">${sub}</span>` : ''}</h2></summary>${inner}</details>`;
+
 function helpHtml(signedIn, trained) {
-  return `<h1>Help</h1>
+  const askTrain = !!(signedIn && (S.trainStatus || {}).requested && !(S.trainStatus || {}).signed_at);
+  return `<h1>Help</h1>${askTrain ? trainingHtml(trained || []) : ''}
+    ${guidesHtml(signedIn)}
     <div class="card"><h2>Getting started</h2>
       <p>New to the interlock? Watch this short video first. It shows how to blow into it and what the screen means.</p>
       <a class="btn brand" href="${VIDEO}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">Watch the training video</a>
       <p class="muted" style="margin-top:10px">At your install Matt goes through how it works with you. Keep the quick guide in the vehicle.</p></div>
-    ${trainingHtml(trained || [])}
-    <div class="card"><h2>Paperwork</h2><p class="muted">Dräger's guides and forms. They open as PDFs.</p>
-      ${PAPERWORK.map(([n, u]) => `<a class="slot" style="text-decoration:none;color:inherit" href="${DOCS_BASE + u}" target="_blank" rel="noopener"><span>${esc(n)}</span><span class="muted">Open</span></a>`).join('')}</div>
+    ${askTrain ? '' : foldCard('trFold', 'Training checklist', 'What you agree to when you have an interlock', trainingHtml(trained || []))}
+    ${foldCard('ppFold', 'Paperwork', "Dräger's guides and forms, as PDFs", `
+      ${PAPERWORK.map(([n, u]) => `<a class="slot" style="text-decoration:none;color:inherit" href="${DOCS_BASE + u}" target="_blank" rel="noopener"><span>${esc(n)}</span><span class="muted">Open</span></a>`).join('')}`)}
     <div class="card"><h2>Questions people ask</h2>
       ${FAQ.map(([sec, qs]) => `<h3 style="margin:16px 0 4px">${esc(sec)}</h3>` + qs.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')).join('')}
       <p class="muted" style="margin-top:14px">Still stuck? Text or call Matt on <a href="tel:${MATT.replace(/ /g,'')}">${MATT}</a>. If the vehicle is locked out after hours, call Dräger on <a href="tel:0800372437">0800 372 437</a>.</p></div>
@@ -1162,7 +1192,7 @@ function wireFeedback() {
   };
 }
 async function viewHelp() {
-  $('view').innerHTML = helpHtml(true, S.training || lsTrain()); wireFeedback(); wireTraining(true);
+  $('view').innerHTML = helpHtml(true, S.training || lsTrain()); wireGuides(); wireFeedback(); wireTraining(true);
   if (S.training) return;
   const { data, error } = await db.rpc('my_training');
   if (error || S.tab !== 'help') return;
@@ -1173,7 +1203,7 @@ async function viewHelp() {
   const tc = $('trCard'); if (tc) { tc.outerHTML = trainingHtml(S.training); wireTraining(true); }
 }
 function renderPublicHelp() {
-  $('app').innerHTML = `<p style="margin:0"><a href="./">← Back</a></p>${helpHtml(false, lsTrain())}`; wireTraining(false);
+  $('app').innerHTML = `<p style="margin:0"><a href="./">← Back</a></p>${helpHtml(false, lsTrain())}`; wireTraining(false); wireGuides();
 }
 
 // ---------- add to home screen ----------
@@ -1518,7 +1548,7 @@ function viewHome() {
       <button class="btn" id="goTrain" style="background:#c62828;color:#fff;font-size:1.15rem;padding:16px">2. Tick the points and sign</button></div>` : ''}
     ${(S.me.bills || []).map(x => `<div class="card"><h2>Bill to pay: ${money(x.amount_cents / 100)}</h2><p>${esc(x.description)}</p>
       <a class="btn brand" href="?pay=${encodeURIComponent(x.token)}" style="display:block;text-align:center;text-decoration:none">Pay online by card</a>
-      <p class="muted" style="margin-top:8px">A 2.5% card fee is added online. Or pay at your next visit by EFTPOS, cash or Afterpay with no fee.</p></div>`).join('')}
+      <p class="muted" style="margin-top:8px">A 2.5% card fee is added online. Or pay at your next visit by EFTPOS or cash with no fee.</p></div>`).join('')}
     ${NOTICES.filter(n => today <= n.until).map(n => `<div class="note">${n.html}</div>`).join('')}
     ${exitCard(d, today, w)}
     ${VEH().map(v => { const vid = v ? v.id : '', s = live('service', false, multi() ? vid : undefined);
@@ -1526,8 +1556,11 @@ function viewHome() {
       return s ? bookingCard(s) : `<div class="card"><h2>No service booked${multi() ? ': ' + esc(vName(v)) : ''}</h2>${wv ? `<p>${multi() ? 'Its' : 'Your'} next service is due around <b>${shortDate(wv.due)}</b>.</p>` : ''}<button class="btn" data-gobook="${vid}">Book a service</button></div>`; }).join('')}
     ${VEH().map(v => { const x = live('service', true, multi() ? (v ? v.id : '') : undefined); return x ? bookingCard(x) : ''; }).join('')}
     ${rm ? bookingCard(rm) : ''}
+    <h2 style="margin:20px 0 0">What do you need?</h2><div class="tiles">
+      ${[['book', 'Book in', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'], ['asking', 'Handset asking for a service', '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 6h4M12 18v.01"/>'],
+        ['locked', 'Locked out', '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'], ['exit', 'Get it taken off', '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>']]
+        .map(([k, n, ic]) => `<button class="tile" data-tile="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg>${n}</button>`).join('')}</div>
     ${S.me.self_registered ? '<div class="note">Matt still needs to check your details. Your price and dates may change once he has.</div>' : ''}
-    <div class="card"><h2>Where to find us</h2><p class="muted">Addresses, maps and directions for each service location.</p>${whereHtml()}</div>
     <div class="card"><h2>What you pay</h2>${VEH().map(v => { const mv = monthlyOn(today, v); return mv ? `<div class="slot"><span>${multi() ? '<b>' + esc(vName(v)) + '</b><br>' : ''}${esc(mv.name)}</span><b class="t">${money(mv.price)}</b></div>` : ''; }).join('')}
       <p class="muted">Paid on the day. A violation reset is $100 extra, or $60 if it was a mechanic or flat battery.</p>
       ${priceReqNote()}<button class="btn ghost" id="goPrice">Should your price be different?</button></div>
@@ -1538,14 +1571,16 @@ function viewHome() {
       <div class="fact"><div class="k">Theft protection</div><div class="v">${S.me.theft_protection ? 'Yes' : 'No'}</div></div></div>
       ${toApply === null ? '' : toApply > 0 ? `<p class="muted">${toApply} day${toApply === 1 ? '' : 's'} until you can apply to NZTA to have it removed. You need a service on or after that date.</p>`
         : '<p class="muted">You can now apply to NZTA to exit. See the top of this page.</p>'}</div>
+    <div class="card"><h2>Where to find us</h2><p class="muted">Addresses, maps and directions for each service location.</p>${whereHtml()}</div>
     ${homeScreenCard(true)}`;
   wireHomeScreen();
+  document.querySelectorAll('[data-tile]').forEach(b => b.onclick = () => { if (b.dataset.tile !== 'book') return openGuide(b.dataset.tile); S.tab = 'book'; render(); scrollTo(0, 0); });
   document.querySelectorAll('[data-exit]').forEach(b => b.onclick = () => { S.svc = b.dataset.exit; S.tab = 'book'; render(); });
-  document.querySelectorAll('[data-heard]').forEach(b => b.onclick = () => { S.tab = b.dataset.heard; render(); scrollTo(0, 0); if (S.tab === 'me') setTimeout(() => { $('lvF')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); $('lv')?.focus(); }, 50); });
+  document.querySelectorAll('[data-heard]').forEach(b => b.onclick = () => { S.tab = b.dataset.heard; render(); scrollTo(0, 0); if (S.tab === 'me') setTimeout(() => showCard('lvF', 'lv'), 50); });
   document.querySelectorAll('[data-gobook]').forEach(x => x.onclick = () => { S.veh = x.dataset.gobook; S.svc = 'service'; S.tab = 'book'; render(); });
-  if ($('goTrain')) $('goTrain').onclick = () => { S.tab = 'help'; render(); setTimeout(() => $('trCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); };
+  if ($('goTrain')) $('goTrain').onclick = () => { S.tab = 'help'; render(); setTimeout(() => showCard('trCard'), 80); };
   document.querySelectorAll('[data-sign]').forEach(x => x.onclick = () => { const d = (S.signDocs || []).find(y => y.id === x.dataset.sign); if (d) viewSign(d); });
-  $('goPrice').onclick = () => { S.tab = 'me'; render(); setTimeout(() => $('prCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
+  $('goPrice').onclick = () => { S.tab = 'me'; render(); setTimeout(() => showCard('prCard'), 50); };
   wireCancel();
 }
 
@@ -1593,7 +1628,7 @@ function viewBook() {
     S.svc = order[0] || null; S.also = order.slice(1); viewBook(); });
   document.querySelectorAll('[data-loc]').forEach(b => b.onclick = () => { S.loc = b.dataset.loc; viewBook(); });
   document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => confirmBook(rows[+b.dataset.pick], svcFor));
-  if ($('goCallout')) $('goCallout').onclick = e => { e.preventDefault(); S.tab = 'more'; render(); setTimeout(() => ($('coCard') || $('coCancel'))?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80); };
+  if ($('goCallout')) $('goCallout').onclick = e => { e.preventDefault(); S.tab = 'more'; render(); setTimeout(() => showCard($('coCard') ? 'coCard' : 'coCancel'), 80); };
   wireVeh();
   wireCancel();
 }
@@ -1670,10 +1705,10 @@ function calloutHtml() {
       <p class="muted">He fits call-outs around the times he is already out on the road, mostly Tuesdays and Thursdays. Mondays, Wednesdays and Fridays are harder, but you can still ask.</p>
       ${removalNotesHtml()}`;
   const lastBox = !last ? '' : `<div class="note ${last.status === 'accepted' ? 'ok' : 'bad'}"><b>${last.status === 'accepted' ? 'Matt can do your call-out' : 'Matt could not fit your call-out in'}</b> (${esc(last.address)})${last.reply ? `<br>${esc(last.reply)}` : ''}</div>`;
-  if (open) return `<h1>Call-out</h1><div class="card"><h2>Call-out requested</h2><p><b>${esc(open.address)}</b></p><p>${esc(open.reason)}</p><p class="muted">When suits: ${esc(open.when_suits)}</p>
+  if (open) return `<div class="card"><h2>Call-out requested</h2><p><b>${esc(open.address)}</b></p><p>${esc(open.reason)}</p><p class="muted">When suits: ${esc(open.when_suits)}</p>
       <p><span class="pill warn">Waiting for Matt</span></p><div class="note"><b>Not booked yet.</b> Matt will get back to you with a time and the price.</div>
       <button class="btn ghost" id="coCancel">Withdraw this request</button></div>`;
-  return `<h1>Call-out</h1>${lastBox}<div class="card" id="coCard"><h2>Ask Matt to come to you</h2>${about}
+  return `${lastBox}<details class="card" id="coFold"><summary><h2>Ask Matt to come to you<span class="muted">A call-out, if you can't get to a session</span></h2></summary><div id="coCard">${about}
       <form id="coF"><label class="f" for="coAddr">Where will the vehicle be? (full address, with the town)</label><input id="coAddr" autocomplete="street-address" maxlength="200" placeholder="12 Example Road, Te Awamutu">
         <label class="f" for="coWhy">What do you need done?</label><textarea id="coWhy" rows="2" maxlength="500" placeholder="e.g. monthly service, the car won't start"></textarea>
         <label class="f" for="coWhen">What days and times suit?</label><input id="coWhen" maxlength="200" placeholder="e.g. Tuesday or Thursday after 1pm">
@@ -1685,7 +1720,7 @@ function calloutHtml() {
           <div id="coRkLic" hidden><label class="f" for="coLic">Photo of your zero alcohol licence</label><input id="coLic" type="file" accept="image/*"></div>
         </div>
         <div class="note"><b>This is a request, not a booking.</b> Matt will reply with a time and the price before anything is locked in.</div>
-        <div id="coErr" class="note bad" hidden></div><button class="btn brand">Send call-out request</button></form></div>`;
+        <div id="coErr" class="note bad" hidden></div><button class="btn brand">Send call-out request</button></form></div></details>`;
 }
 function wireCallout() {
   if ($('coCancel')) $('coCancel').onclick = async () => {
@@ -1748,18 +1783,18 @@ function viewRem() {
 
 function viewMore() {
   const today = nzToday(), req = S.requests.find(x => x.status === 'requested' || x.status === 'accepted');
-  $('view').innerHTML = `<h1>Changeover</h1>
+  $('view').innerHTML = `<h1>Requests</h1><p class="muted">Tap what you need. Matt gets back to you with a time and the price.</p>
     ${req ? `<div class="card"><h2>Changeover requested</h2><p>${esc(req.vehicle_year)} ${esc(req.vehicle_make)} ${esc(req.vehicle_model)} · ${esc(req.vehicle_rego)}</p><p><span class="pill warn">${req.status === 'accepted' ? 'Accepted — Matt will confirm a time' : 'Waiting for Matt'}</span></p></div>`
-      : `<div class="card"><h2>Move it to another vehicle</h2><p class="muted">Matt comes to you for this. Tell him about the vehicle and when suits, and he will be in touch with a time. $290 standard, $350 for push-button start, hybrid, EV or European.</p>
+      : `<details class="card" id="chFold"><summary><h2>Move it to another vehicle<span class="muted">You are changing cars</span></h2></summary><p class="muted">Matt comes to you for this. Tell him about the vehicle and when suits, and he will be in touch with a time. $290 standard, $350 for push-button start, hybrid, EV or European.</p>
       <form id="chF"><div class="facts"><div><label class="f" for="vRego">Plate</label><input id="vRego" maxlength="6" autocapitalize="characters"></div><div><label class="f" for="vYear">Year</label><input id="vYear" inputmode="numeric" maxlength="4"></div>
         <div><label class="f" for="vMake">Make</label><input id="vMake" placeholder="Toyota"></div><div><label class="f" for="vModel">Model</label><input id="vModel" placeholder="Hilux"></div>
         <div><label class="f" for="vStart">Start</label><select id="vStart"><option value="">Choose…</option><option value="key">Key</option><option value="push">Push button</option></select></div>
         <div><label class="f" for="vFuel">Fuel</label><select id="vFuel"><option value="">Choose…</option><option value="petrol">Petrol</option><option value="diesel">Diesel</option><option value="hybrid">Hybrid</option><option value="ev">Electric</option></select></div></div>
         <label class="f" for="vAddr">Where will the vehicle be?</label><input id="vAddr" autocomplete="street-address" placeholder="Address">
         <label class="f" for="vWhen">What day and time suits?</label><input id="vWhen" placeholder="e.g. Friday morning">
-        <div id="chErr" class="note bad" hidden></div><button class="btn brand">Send request</button></form></div>`}
-    <h1>Install</h1>
-    <div class="card"><h2>Request an install</h2>
+        <div id="chErr" class="note bad" hidden></div><button class="btn brand">Send request</button></form></details>`}
+    ${calloutHtml()}
+    <details class="card" id="inFold"><summary><h2>Get one fitted<span class="muted">A new install in a vehicle</span></h2></summary>
       <p class="muted">If you need an interlock fitted to a vehicle, tell Matt the vehicle and when suits. He will quote and be in touch.</p>
       <form id="inF"><div class="facts"><div><label class="f" for="nRego">Plate</label><input id="nRego" maxlength="6" autocapitalize="characters"></div><div><label class="f" for="nYear">Year</label><input id="nYear" inputmode="numeric" maxlength="4"></div>
         <div><label class="f" for="nMake">Make</label><input id="nMake" placeholder="Toyota"></div><div><label class="f" for="nModel">Model</label><input id="nModel" placeholder="Hilux"></div>
@@ -1767,9 +1802,8 @@ function viewMore() {
         <div><label class="f" for="nFuel">Fuel</label><select id="nFuel"><option value="">Choose…</option><option value="petrol">Petrol</option><option value="diesel">Diesel</option><option value="hybrid">Hybrid</option><option value="ev">Electric</option></select></div></div>
         <label class="f" for="nAddr">Where will the vehicle be?</label><input id="nAddr" autocomplete="street-address" placeholder="Address">
         <label class="f" for="nWhen">What day and time suits?</label><input id="nWhen" placeholder="e.g. Friday morning">
-        <div id="inErr" class="note bad" hidden></div><button class="btn brand">Send install request</button></form></div>
-    <h1>Reinstall</h1>
-    <div class="card"><h2>Request a reinstall</h2>
+        <div id="inErr" class="note bad" hidden></div><button class="btn brand">Send install request</button></form></details>
+    <details class="card" id="riFold"><summary><h2>Put it back in<span class="muted">It was taken out and needs refitting</span></h2></summary>
       <p class="muted">If your interlock has been taken out and needs putting back in, tell Matt the vehicle and when suits. He will quote and be in touch.</p>
       <form id="riF"><div class="facts"><div><label class="f" for="iRego">Plate</label><input id="iRego" maxlength="6" autocapitalize="characters"></div><div><label class="f" for="iYear">Year</label><input id="iYear" inputmode="numeric" maxlength="4"></div>
         <div><label class="f" for="iMake">Make</label><input id="iMake" placeholder="Toyota"></div><div><label class="f" for="iModel">Model</label><input id="iModel" placeholder="Hilux"></div>
@@ -1777,8 +1811,7 @@ function viewMore() {
         <div><label class="f" for="iFuel">Fuel</label><select id="iFuel"><option value="">Choose…</option><option value="petrol">Petrol</option><option value="diesel">Diesel</option><option value="hybrid">Hybrid</option><option value="ev">Electric</option></select></div></div>
         <label class="f" for="iAddr">Where will the vehicle be?</label><input id="iAddr" autocomplete="street-address" placeholder="Address">
         <label class="f" for="iWhen">What day and time suits?</label><input id="iWhen" placeholder="e.g. Friday morning">
-        <div id="riErr" class="note bad" hidden></div><button class="btn brand">Send reinstall request</button></form></div>
-    ${calloutHtml()}`;
+        <div id="riErr" class="note bad" hidden></div><button class="btn brand">Send reinstall request</button></form></details>`;
   wireCallout();
   wireCancel();
   document.querySelectorAll('[data-rpick]').forEach(b => b.onclick = () => confirmRemoval(S.rAvail[+b.dataset.rpick]));
@@ -1920,7 +1953,7 @@ async function loadReceipts() {
   if ($('rcMore')) $('rcMore').onclick = () => { S.rcAll = true; loadReceipts(); };
   box.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => {
     const r = list.find(x => String(x.no) === b.dataset.rc);
-    const PM = { card_terminal: 'EFTPOS', online: 'card online', cash: 'cash', on_account: 'on account (to pay later)' };
+    const PM = { card_terminal: 'EFTPOS', online: 'card online', cash: 'cash', tap_to_pay: 'card with surcharge', on_account: 'on account (to pay later)' };
     const rows = (r.lines || []).map(l => `<tr><td>${esc(l.name)}${+l.qty !== 1 ? ` <span class="q">(${+l.qty} × ${m(l.each_cents)})</span>` : ''}</td><td class="n">${m(l.cents)}</td></tr>`).join('');
     const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to see the receipt', true);
     w.document.write(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt ${r.no}</title>
@@ -1939,37 +1972,37 @@ function viewMe() {
   $('view').innerHTML = `<h1>${esc([S.me.first_name, S.me.last_name].filter(Boolean).join(' '))}</h1>
     <div class="card"><div class="facts"><div class="fact"><div class="k">Mobile</div><div class="v">${esc(S.me.mobile || '—')}</div></div><div class="fact"><div class="k">Vehicle</div><div class="v">${esc(S.me.vehicle || '—')}</div></div></div>
       <p class="muted">Something wrong? Text Matt on <a href="sms:${MATT.replace(/ /g,'')}">${MATT}</a>.</p></div>
-    <div class="card" id="prCard"><h2>Your price</h2>${(() => { const m = monthlyOn(nzToday()); return m ? `<div class="slot"><span>${esc(m.name)}</span><b class="t">${money(m.price)}</b></div>` : ''; })()}
+    <details class="card" id="prCard" ${S.me.price_request ? 'open' : ''}><summary><h2>Your price<span class="muted">${(m => m ? esc(m.name) + ', ' + money(m.price) : '')(monthlyOn(nzToday()))}</span></h2></summary><div>
       ${priceReqNote()}
       ${S.me.price_request?.status === 'requested' ? '' : `<p class="muted">If your price should be different, tick what applies. Matt checks it and confirms. Your price stays the same until he does.</p>
       <form id="prF">${d.subsidyActive ? '' : '<label class="chk"><input type="checkbox" id="prSub"> I have the subsidy</label>'}
         ${S.me.theft_protection === false ? '' : '<label class="chk"><input type="checkbox" id="prTp"> I don\'t have theft protection</label>'}
         <label class="f" for="prNote">Anything Matt should know (optional)</label><input id="prNote" maxlength="300">
-        <div id="prErr" class="note bad" hidden></div><button class="btn brand">Send request</button></form>`}</div>
-    <div class="card"><h2>Apply date</h2><p>Currently <b>${yDate(d.exitEligible)}</b>${S.me.last_violation_date ? ` (6 months after your last violation on ${yDate(S.me.last_violation_date)})` : S.me.apply_date ? ' (the date NZTA gave you)' : ' (12 months after install)'}.</p>
+        <div id="prErr" class="note bad" hidden></div><button class="btn brand">Send request</button></form>`}</div></details>
+    <details class="card"><summary><h2>Apply date<span class="muted">${yDate(d.exitEligible)}. Change it if NZTA declined you</span></h2></summary><p>Currently <b>${yDate(d.exitEligible)}</b>${S.me.last_violation_date ? ` (6 months after your last violation on ${yDate(S.me.last_violation_date)})` : S.me.apply_date ? ' (the date NZTA gave you)' : ' (12 months after install)'}.</p>
       <p class="muted">If you applied and NZTA declined it, their email gives the <b>date of your last violation</b>. Enter that date here. You can apply again 6 months after it, and we work that out for you.</p>
       <form id="lvF"><label class="f" for="lv">Date of last violation (from the NZTA email)</label><input id="lv" type="date" max="${nzToday()}" value="${esc(S.me.last_violation_date || '')}"><div id="lvOut" class="note" hidden></div><div id="lvErr" class="note bad" hidden></div><button class="btn brand">Save</button></form>
       <details style="margin-top:10px"><summary class="muted">NZTA gave me an actual date to apply instead</summary>
-      <form id="adF"><label class="f" for="ad">Date you can next apply</label><input id="ad" type="date" value="${esc(S.me.apply_date || '')}"><div id="adErr" class="note bad" hidden></div><button class="btn">Save date</button></form></details></div>
-    <div class="card"><h2>Send proof of a date</h2>
+      <form id="adF"><label class="f" for="ad">Date you can next apply</label><input id="ad" type="date" value="${esc(S.me.apply_date || '')}"><div id="adErr" class="note bad" hidden></div><button class="btn">Save date</button></form></details></details>
+    <details class="card"><summary><h2>Send proof of a date<span class="muted">NZTA apply date or subsidy letter</span></h2></summary>
       <p class="muted">Got an NZTA email or letter with a date on it? Send us a screenshot, or email it to waikatointerlocks@gmail.com. Matt checks it before anything changes on your record.</p>
       <form id="pfA"><label class="f" for="pfAd">Apply date on the NZTA email</label><input id="pfAd" type="date">
         <label class="f" for="pfAs">Screenshot of the email or letter</label><input id="pfAs" type="file" accept="image/*">
         <div id="pfAErr" class="note bad" hidden></div><button class="btn">Send apply date to Matt</button></form>
       <form id="pfS" style="margin-top:14px"><label class="f" for="pfSd">Subsidy approval date on the NZTA letter</label><input id="pfSd" type="date">
         <label class="f" for="pfSs">Screenshot of the approval letter</label><input id="pfSs" type="file" accept="image/*">
-        <div id="pfSErr" class="note bad" hidden></div><button class="btn">Send subsidy proof to Matt</button></form></div>
+        <div id="pfSErr" class="note bad" hidden></div><button class="btn">Send subsidy proof to Matt</button></form></details>
     <div class="card"><h2>Reminders</h2><p class="muted">We email you about your bookings and when your service is due.</p>
       <label class="chk"><input type="checkbox" id="smsOn" ${S.me.sms_reminders ? 'checked' : ''}> Also text me on the morning of each booking</label>
       ${S.me.email ? '' : '<p class="muted">We have no email for you, so we text you anyway.</p>'}</div>
     <div class="card" id="rcCard"><h2>Receipts</h2><p class="muted">Loading…</p></div>
-    <div class="card" id="pwCard"><h2>Password</h2>
+    <details class="card" id="pwCard"><summary><h2>Password<span class="muted">Sign in without waiting for a code</span></h2></summary>
       <p class="muted">${S.user?.user_metadata?.pw_set ? 'You have a password. You can sign in with it, or with a code like before.' : 'Set a password to sign in without waiting for a code. Codes still work too.'}
         On a new phone or computer we'll still send a code the first time, to check it's you.</p>
       <form id="pwSetF"><label class="f" for="pwN1">${S.user?.user_metadata?.pw_set ? 'New password' : 'Password'}</label><input id="pwN1" type="password" autocomplete="new-password" minlength="8" required>
         <label class="f" for="pwN2">Type it again</label><input id="pwN2" type="password" autocomplete="new-password" minlength="8" required>
         <div id="pwErr" class="note bad" hidden></div><button class="btn">${S.user?.user_metadata?.pw_set ? 'Change password' : 'Set password'}</button></form>
-      <p class="muted">Sign in with <b>${esc(S.user?.email || (S.user?.phone ? '+' + String(S.user.phone).replace(/^\+/, '') : 'the email or mobile you used'))}</b> and your password.</p></div>
+      <p class="muted">Sign in with <b>${esc(S.user?.email || (S.user?.phone ? '+' + String(S.user.phone).replace(/^\+/, '') : 'the email or mobile you used'))}</b> and your password.</p></details>
     ${signedDocsCard()}
     ${homeScreenCard(false)}
     <div class="card"><button class="btn ghost" id="out" style="margin-top:0">Sign out</button><p class="muted" style="text-align:center"><a href="../privacy/">Privacy policy</a></p></div>
