@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Run sheet">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap">
 <style>
 :root{--bg:#f3f4f2;--panel:#fff;--ink:#18232b;--muted:#5d6b73;--line:#dde2e0;--accent:#d98a00;--accent-ink:#1b1300;--brand:#1f4d5c;--brand-soft:#e3eef0;
  --ok:#2f7d4f;--ok-soft:#e2f2e8;--warn:#a35f00;--warn-soft:#fbefd9;--bad:#b3362d;--bad-soft:#f8e3e1;
@@ -25,7 +25,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--body);padding:env(safe-area-inset-top) max(14px,env(safe-area-inset-right)) 40px max(14px,env(safe-area-inset-left))}
 h1,h2,h3{font-family:var(--display);margin:0}
-.t{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.t{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
 button{font:inherit;cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0}
@@ -37,10 +37,12 @@ input,select,textarea{font:inherit;color:var(--ink);background:var(--panel);bord
   body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
   .top{padding:8px 0 6px}
   .top h1{font-size:1.15rem}
-  .top .tabs{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--panel);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
-  .top .tabs .chip{border-radius:10px;padding:6px 2px;font-size:.8rem;min-height:48px;flex-direction:column;gap:2px;justify-content:center;margin:0 2px;position:relative}
+  .top .tabs{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--panel);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .top .tabs .chip{border-radius:10px;padding:6px 1px;font-size:.74rem;min-height:48px;flex-direction:column;gap:2px;justify-content:center;margin:0 2px;position:relative}
   .top .tabs .chip .n{position:absolute;top:2px;right:6px;margin:0}
   .top .tools{display:flex;gap:4px}
+  .top .tools .chip{width:44px;height:44px;padding:0;justify-content:center}.top .tools .chip b{display:none}
+  .btn,.chip{touch-action:manipulation}
   .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
   .btn{min-height:44px}
 }
@@ -61,11 +63,11 @@ input,select,textarea{font:inherit;color:var(--ink);background:var(--panel);bord
 .datebar .pick{display:inline-flex;align-items:center;gap:6px;border:2px dashed var(--brand);border-radius:999px;padding:2px 10px;white-space:nowrap;font-size:.9rem;font-weight:600;color:var(--brand)}
 .datebar .pick input{border:0;background:transparent;padding:3px 0;color:var(--ink)}
 .ico{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px;flex:none}
-.tabs .chip,.tools .chip{display:inline-flex;align-items:center;gap:6px}
+.tabs .chip,.tools .chip{display:inline-flex;align-items:center;gap:6px}.tools .chip b{font-weight:400}
 .tabs .chip{--c:#1f6f8b;border:2px solid color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 12%,transparent);color:var(--c);font-weight:700}
 .tabs .chip[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:#fff}
-.tabs [data-v="run"]{--c:#1f6f8b}.tabs [data-v="cust"]{--c:#2e8540}.tabs [data-v="sched"]{--c:#c26a00}.tabs [data-v="texts"]{--c:#7b4fbf}
-@media (prefers-color-scheme:dark){.tabs [data-v="run"]{--c:#5fb3d0}.tabs [data-v="cust"]{--c:#5cc276}.tabs [data-v="sched"]{--c:#f0a33a}.tabs [data-v="texts"]{--c:#b08ce8}.tabs .chip[aria-pressed="true"]{color:#111}}
+.tabs [data-v="run"]{--c:#1f6f8b}.tabs [data-v="cust"]{--c:#2e8540}.tabs [data-v="sched"]{--c:#c26a00}.tabs [data-v="texts"]{--c:#7b4fbf}.tabs [data-v="set"]{--c:#5d6b73}
+@media (prefers-color-scheme:dark){.tabs [data-v="run"]{--c:#5fb3d0}.tabs [data-v="cust"]{--c:#5cc276}.tabs [data-v="sched"]{--c:#f0a33a}.tabs [data-v="texts"]{--c:#b08ce8}.tabs [data-v="set"]{--c:#97a6ad}.tabs .chip[aria-pressed="true"]{color:#111}}
 .session{border-left:5px solid var(--lc,var(--brand));padding-left:10px}
 .session h3{color:var(--lc,var(--ink))}
 .loc-cambridge{--lc:#2e8540}.loc-hamilton{--lc:#1f6f8b}.loc-morrinsville{--lc:#c26a00}.loc-kopu{--lc:#7b4fbf}.loc-mobile{--lc:#c0392b}
@@ -125,6 +127,14 @@ tr.free td{color:var(--muted)}
 .list .item{display:flex;justify-content:space-between;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
 .list .item:hover{background:var(--bg)}
 details.fold>summary::-webkit-details-marker{display:none}
+.side{scroll-margin-top:110px}
+.facts{grid-template-columns:repeat(3,minmax(0,1fr))}.fact.hot{grid-column:span 2}
+.more{border:2px solid var(--line);border-radius:8px;margin-top:8px;padding:0 10px}.more>summary{cursor:pointer;padding:9px 0;font-weight:600}.more[open]{padding-bottom:10px}
+.pay{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.pay .btn{min-height:52px;font-size:1.05rem;white-space:normal}
+.payhead{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}.payhead input{width:130px;font-size:1.25rem;font-weight:700;text-align:right}
+.gstrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.todo{background:var(--warn-soft);border:2px solid var(--accent);border-radius:12px;padding:0 14px;margin-top:10px}.todo>summary{cursor:pointer;padding:11px 0;font-weight:700}
+.guide{border-top:1px solid var(--line)}.guide summary{cursor:pointer;padding:11px 0;font-weight:700}.guide ol{margin:0 0 12px;padding-left:22px}.guide li{margin:5px 0}.guide p{margin:0 0 12px}
 </style>
 </head>
 <body>
@@ -793,16 +803,30 @@ async function loadSessions() {
   await loadCfg();
   await loadBookings();
 }
+// Earlier jobs that were never paid, marked no-show or cancelled (go-live was 17 Nov 2026).
+async function loadUnfinished() {
+  try {
+    const { data, error } = await db.from('bookings').select('id,session_date,location_id,service_id,price_cents,status,kind,details,customer:customers(first_name,last_name)')
+      .gte('session_date', '2026-11-17').lt('session_date', nzToday()).in('status', ['confirmed', 'arrived', 'pencilled']).order('session_date').limit(200);
+    if (!error) S.unfinished = (data || []).filter(b => !isBlock(b));
+  } catch (e) {}
+}
+function unfinishedHtml() {
+  const u = S.unfinished || []; if (!u.length) return '';
+  return `<details class="todo" id="todoBox" ${S.todoOpen ? 'open' : ''}><summary>${u.length} earlier job${u.length > 1 ? 's' : ''} not finished</summary>
+    <div class="empty">No payment, no-show or cancellation was recorded. Tap one to open it and finish it off.</div>
+    <div class="list">${u.map(b => `<div class="item" data-uf="${b.id}|${b.session_date}"><span><b>${esc(fullName(b.customer || {}))}</b> · ${longDate(b.session_date)}<br><span class="empty">${esc(LOC(b.location_id))} · ${esc(mainName(b))}${partOf(b) ? ' · part paid' : ''}</span></span><b class="t">${money(b.price_cents / 100)}</b></div>`).join('')}</div></details>`;
+}
 async function loadBookings(noLock) {
   const want = S.date;   // the day this load is for; a slower earlier load must not overwrite a newer day's list
   const { data, error } = await db.from('bookings')
     .select('*, customer:customers(*)')
     .eq('session_date', want).neq('status', 'cancelled').order('start_min');
-  if (error) return toast(errMsg(error), true);
+  if (error) { if (want === S.date) S.bookings = []; return toast('Could not load the bookings: ' + errMsg(error), true); }
   if (want !== S.date) return;
   const ids = data.map(b => b.id);
   let pays = [];
-  if (ids.length) { const r = await db.from('payments').select('*').in('booking_id', ids); pays = r.data || []; }
+  if (ids.length) { const r = await db.from('payments').select('*').in('booking_id', ids); pays = r.data || []; if (want === S.date) S.payErr = !!r.error; } else S.payErr = false;
   data.forEach(b => b.payments = pays.filter(p => p.booking_id === b.id));
   const vids = [...new Set(data.map(b => b.vehicle_id).filter(Boolean))]; let vehs = [];
   if (vids.length) { const r = await db.from('customer_vehicles').select('*').in('id', vids); vehs = r.data || []; }
@@ -816,7 +840,7 @@ async function loadBookings(noLock) {
   if (want !== S.date) return;   // Matt has picked another day while this was loading
   S.bookings = data;
   await loadCredits(cids);
-  await loadPriceReqs();
+  await Promise.all([loadPriceReqs(), loadUnfinished()]);
   // Keep each pencilled install's stored time in step with its estimate (the customer app and reminders read it).
   if (!noLock) {
     const drift = data.filter(b => isInstall(b) && !b.details.locked && b.status !== 'cancelled')
@@ -858,21 +882,32 @@ const IC = { run: svgI('<rect x="3" y="5" width="18" height="16" rx="2"/><path d
   sched: svgI('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   texts: svgI('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z"/>'),
   refresh: svgI('<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/>'),
+  set: svgI('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
+  help: svgI('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>'),
   out: svgI('<path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 16l4-4-4-4M14 12H4"/>'),
   day: svgI('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/>') };
 function render() {
   $('app').innerHTML = `<header class="top"><h1>Run sheet <span id="nowClock" class="t" style="font-size:.9rem;color:var(--accent)">now ${fmtTime(nowMins())}</span></h1>
-      <span class="tools"><button class="chip" id="refresh">${IC.refresh}Refresh</button><button class="chip" id="logout">${IC.out}Log out</button></span>
+      <span class="tools"><button class="chip" id="guideGo" aria-label="How to" title="How to">${IC.help}<b>How to</b></button><button class="chip" id="refresh" aria-label="Refresh" title="Refresh">${IC.refresh}<b>Refresh</b></button><button class="chip" id="logout" aria-label="Log out" title="Log out">${IC.out}<b>Log out</b></button></span>
       <nav class="tabs"><button class="chip" aria-pressed="${S.view==='run'}" data-v="run">${IC.run}Sessions</button>
         <button class="chip" aria-pressed="${S.view==='cust'}" data-v="cust">${IC.cust}Customers${S.todo ? `<span class="n">${S.todo}</span>` : ''}</button>
         <button class="chip" aria-pressed="${S.view==='sched'}" data-v="sched">${IC.sched}Schedule</button>
         <button class="chip" aria-pressed="${S.view==='texts'}" data-v="texts">${IC.texts}Messages</button>
-        <button class="chip" aria-pressed="${S.view==='set'}" data-v="set">⚙ Settings</button></nav></header>
+        <button class="chip" aria-pressed="${S.view==='set'}" data-v="set">${IC.set}Settings</button></nav></header>
     <div id="body"></div>`;
   document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { S.view = b.dataset.v; render(); });
+  $('guideGo').onclick = () => { S.view = 'guide'; render(); };
   $('refresh').onclick = async () => { await loadSessions(); render(); toast('Updated'); };
   $('logout').onclick = async () => { await db.auth.signOut(); renderLogin(); };
-  S.view === 'run' ? renderRun() : S.view === 'sched' ? renderSchedule() : S.view === 'texts' ? renderTexts() : S.view === 'set' ? renderSettings() : renderCustomers();
+  S.view === 'run' ? renderRun() : S.view === 'sched' ? renderSchedule() : S.view === 'texts' ? renderTexts() : S.view === 'set' ? renderSettings() : S.view === 'guide' ? renderGuide() : renderCustomers();
+}
+
+// ---------- how-to guides for the run sheet ----------
+const GUIDES = [["Take a payment", ["Tap the customer on the run sheet.", "Check the item and price in the orange box. Tap Edit price or Change item if it is wrong.", "Add anything extra, such as a violation reset or mouthpieces.", "Tap how they paid. The receipt is emailed by itself."]], ["Take part cash, part card", ["Change the amount in the Paying now box to what they are paying first.", "Tap how they paid that part. What is left shows straight away.", "Do the same for the next part, until nothing is left.", "They get one receipt at the end showing each part."]], ["Surcharged card (payWave, credit card, Afterpay)", ["Tap Surcharged card. The app adds the percentage from Settings as its own line.", "Check the total it shows matches the terminal before you say yes.", "To change the percentage or hide the button, go to Settings."]], ["Fix a sale I put through wrong", ["Tap the customer, then Cancel sale and redo.", "Refund any card payment on the terminal yourself. The app can't do that part.", "Put the sale through again."]], ["Put through a job from another day", ["Go to Customers and find the person.", "Tap + New sale and pick the date you did the job.", "Choose what it was, then take the payment. The receipt carries the date you picked."]], ["Someone turns up without a booking", ["On that session tap + Walk-in sale.", "Find the customer, pick what they are having, then take the payment."]], ["Approve a removal", ["Tap the removal on the run sheet and look at the licence or approval photo.", "Tap Approve removal. The time stays approximate until the morning.", "To fix the time sooner, tap Lock time now."]], ["Close a day, or move it for a holiday", ["Go to Schedule and choose Cancel this day, then the location and date.", "To run it on another day, choose Add an extra session.", "Customers already booked are not told by the app. Text them from the session first."]], ["Text everyone in a session", ["On that session tap Text this session.", "Write the message, check who it goes to, then send it."]], ["Move someone's next service date", ["Tap the customer on the run sheet.", "Open Next service due and pick the new date.", "Only that one month moves. Their reminders follow the new date."]], ["Sign up a new customer", ["Send them book.waikatointerlocks.co.nz/?new by text or email.", "Their details show under Customers, New enquiries."]], ["Send training or a form to sign", ["Go to Customers and open the person.", "Tap Documents, then send the training, a PDF to sign, or the unauthorised removal form."]]];
+function renderGuide() {
+  $('body').innerHTML = `<div class="panel" style="max-width:680px;margin-top:14px"><button class="chip" id="gBack">← Back to the run sheet</button><h2 style="margin-top:12px">How to</h2><p class="empty">Tap the job you want to do.</p>
+    ${GUIDES.map(([t, st]) => `<details class="guide"><summary>${esc(t)}</summary><ol>${st.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`).join('')}</div>`;
+  $('gBack').onclick = () => { S.view = 'run'; render(); };
 }
 
 // ---------- settings ----------
@@ -932,6 +967,7 @@ function renderRun() {
   const STATUS = { confirmed:'Confirmed', pencilled:'Pencilled', arrived:'Arrived', completed:'Paid', no_show:'No-show' };
   if (!dates.includes(S.date)) { dates.push(S.date); dates.sort(); }
   $('body').innerHTML = `<div class="datebar"><label class="pick" title="Go to any day">${IC.day}Other day <input type="date" id="anyDay" value="${S.date}" aria-label="Go to any day"></label>${dates.map(d => `<button class="chip${d===nzToday()?' today':''}" aria-pressed="${d===S.date}" data-d="${d}">${d===nzToday()?'Today':longDate(d)}</button>`).join('')}</div>
+   ${S.payErr ? '<div class="alert"><b>Payments did not load.</b> Someone may show as unpaid when they have paid. Tap Refresh before taking any money.</div>' : ''}${unfinishedHtml()}
    <div class="layout"><div class="panel">${day.length ? day.map(s => {
      if (s._virtual) {
        const vb = S.bookings.filter(b => b.location_id === s.location_id).sort((a, b) => a.start_min - b.start_min);
@@ -954,28 +990,28 @@ function renderRun() {
        if (!b) { const h = held(t); return h ? `<tr class="free"><td class="t">${fmtTime(t)}</td><td colspan="5">— held for removal · ${esc(fullName(h.customer || {}))} —</td></tr>`
          : `<tr class="free" style="cursor:pointer" data-free="${s.location_id}|${t}" title="Block this time"><td class="t">${fmtTime(t)}</td><td colspan="5">— free — <span class="empty d-only" style="font-size:.8rem">tap to block</span></td></tr>`; }
        if (isBlock(b)) return `<tr class="row ${b.id===S.sel?'sel':''}" data-b="${b.id}"><td class="t">${fmtTime(b.start_min)}</td><td colspan="4"><b>⛔ Blocked</b>${b.details.note ? ` <span class="empty">· ${esc(b.details.note)}</span>` : ''}</td><td><span class="pill p-cancelled">Busy</span></td></tr>`;
-       const c = b.customer || {}, flag = profileFlag(c, b), fl = floating(b);
+       const c = b.customer || {}, flag = profileFlag(c, b), fl = floating(b), rowP = money(b.payments.length && !partOf(b) ? b.payments.reduce((a, p) => a + p.amount_cents, 0) / 100 : b.price_cents / 100 + bkExtras(b).reduce((a, k) => a + SVC(k).price, 0));
        const pill = fl ? (b.approved_at ? ['pencilled', 'Approved · time not locked'] : ['pencilled', 'Needs approval'])
          : b.kind === 'service' && b.status === 'pencilled' ? ['pencilled', 'Request · confirm?'] : [b.status, STATUS[b.status] || b.status];
        return `<tr class="row ${b.id===S.sel?'sel':''}" data-b="${b.id}"><td class="t">${fl ? '≈ ' + fmtTime(rTime(b)) : fmtTime(b.start_min)}</td>
-         <td><b>${esc(fullName(c))}</b>${b.vehicle ? ` <span class="empty">· ${esc(b.vehicle.label)}</span>` : ''}<span class="m-only empty">Installed ${yDate(b.vehicle ? b.vehicle.install_date : c.install_date)} · ${esc(mainName(b))}${bkExtras(b).map(k => ' + ' + esc(SVC(k).name)).join('')} · ${money(b.price_cents/100)}</span>${flag?`<span class="flag" style="display:block">⚑ ${esc(flag)}</span>`:''}</td><td class="t d-only">${yDate(b.vehicle ? b.vehicle.install_date : c.install_date)}</td>
-         <td class="d-only">${esc(mainName(b))}${bkExtras(b).map(k => `<br><span class="flag">+ ${esc(SVC(k).name)}</span>`).join('')}</td><td class="t d-only">${money(b.price_cents/100)}</td><td><span class="pill p-${pill[0]}">${pill[1]}</span></td></tr>`;
+         <td><b>${esc(fullName(c))}</b>${b.vehicle ? ` <span class="empty">· ${esc(b.vehicle.label)}</span>` : ''}<span class="m-only empty">Installed ${yDate(b.vehicle ? b.vehicle.install_date : c.install_date)} · ${esc(mainName(b))}${bkExtras(b).map(k => ' + ' + esc(SVC(k).name)).join('')} · ${rowP}</span>${flag?`<span class="flag" style="display:block">⚑ ${esc(flag)}</span>`:''}</td><td class="t d-only">${yDate(b.vehicle ? b.vehicle.install_date : c.install_date)}</td>
+         <td class="d-only">${esc(mainName(b))}${bkExtras(b).map(k => `<br><span class="flag">+ ${esc(SVC(k).name)}</span>`).join('')}</td><td class="t d-only">${rowP}</td><td><span class="pill p-${pill[0]}">${pill[1]}</span></td></tr>`;
      };
      const times = slotTimes(sess);
      return `<div class="session loc-${esc(s.location_id)}"><div class="s-head"><h3>${esc(LOC(s.location_id))} <span class="t" style="font-size:.9rem;color:var(--muted)">${fmtTime(s.start_min)}–${fmtTime(s.end_min)}</span>${s.request_only ? ' <span class="pill p-pencilled">Request only</span>' : ''}${s.fill_backwards ? ' <span class="empty" style="font-size:.8rem">books from the last slot back</span>' : ''}</h3>
        <span class="empty">${bs.filter(b => !isBlock(b)).length} of ${times.length} booked${bs.some(isBlock) ? ` · ${bs.filter(isBlock).length} blocked` : ''}${rs.length?` · ${rs.length} removal${rs.length>1?'s':''}`:''} · taken ${money(taken)}</span></div>
        ${(s.notes||[]).length?`<div class="alert" style="background:var(--warn-soft);color:var(--ink)">${esc(s.notes.join('; '))}</div>`:''}
        <div class="meter"><i style="width:${Math.round(bs.filter(b => !isBlock(b)).length/times.length*100)}%"></i></div>
-       <div class="slotbar">${times.map(t => {
+       ${!S.showFree[s.location_id] ? '' : `<div class="slotbar">${times.map(t => {
          const b = [...bs, ...ws].find(x => x.start_min === t);
          if (b && isBlock(b)) return `<button class="chip slot blocked" data-slot="${b.id}">${fmtTime(t)} · blocked</button>`;
          if (b) return `<button class="chip slot booked${b.id === S.sel ? ' on' : ''}" data-slot="${b.id}">${fmtTime(t)} · ${esc((fullName(b.customer || {})).split(' ')[0])}</button>`;
          if (held(t)) return `<button class="chip slot held" disabled>${fmtTime(t)} · removal</button>`;
          return `<button class="chip slot free" data-fslot="${s.location_id}|${t}">${fmtTime(t)} · free</button>`;
-       }).join('')}</div>
+       }).join('')}</div>`}
        <div class="tablewrap"><table><thead><tr><th>Time</th><th>Customer</th><th class="d-only">Installed</th><th class="d-only">Service</th><th class="d-only">Price</th><th>Status</th></tr></thead><tbody>
        ${(() => { const used = times.filter(t => bs.find(b => b.start_min === t) || held(t)), nFree = times.length - used.length, open = !!S.showFree[s.location_id];
-         return (open ? times : used).map(t => row(t, bs.find(b => b.start_min === t))).join('')
+         return used.map(t => row(t, bs.find(b => b.start_min === t))).join('')
            + (nFree ? `<tr><td colspan="6" style="padding:6px 8px">${used.length || open ? '' : '<span class="empty">Nothing booked yet. </span>'}<button class="chip" data-showfree="${s.location_id}">${open ? 'Hide free times' : `Show ${nFree} free time${nFree > 1 ? 's' : ''}`}</button></td></tr>` : ''); })()}
        ${rs.length ? `<tr><td colspan="6" class="label" style="padding-top:12px">Removals · ${rs.length} of ${s.removal_slots} · ≈ times move as services book, until approved and locked on the day</td></tr>
        ${[...rs].sort((a, b) => rTime(a) - rTime(b)).map(b => row(0, b)).join('')}` : ''}
@@ -1008,6 +1044,13 @@ function renderRun() {
     if (error) return toast(/duplicate|unique/i.test(errMsg(error)) ? 'That location already has an extra session this day' : errMsg(error), true);
     S.picked = S.date; toast(`${LOC(loc)} session added for ${longDate(S.date)}`); await loadSessions(); renderRun();
   };
+  if ($('todoBox')) $('todoBox').ontoggle = () => { S.todoOpen = $('todoBox').open; };
+  document.querySelectorAll('[data-uf]').forEach(x => x.onclick = async () => {
+    const [id, d] = x.dataset.uf.split('|'); S.date = S.picked = d; S.sel = null; S.todoOpen = false;
+    await loadSessions(); if (S.date !== d) return;
+    if (S.bookings.some(b => b.id === id)) { S.sel = id; S.extras = preExtras(id); S.useCredit = false; }
+    renderRun();
+  });
   document.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => selectRow(tr.dataset.b));
   document.querySelectorAll('.slot').forEach(x => x.onclick = () => {
     if (x.dataset.slot) return selectRow(x.dataset.slot);
@@ -1264,6 +1307,9 @@ function renderSide() {
   }
   const c = b.customer || {}, d = customerDates(eng(c), b.session_date), ev = engV(c, b.vehicle), dv = customerDates(ev, b.session_date), part = partOf(b), paid = b.payments.length > 0 && !part;
   const scrollWas = el.scrollTop;
+  // the next-service box sits below the payment buttons, unless the date falls over Christmas and needs changing first
+  const ndHtml = isInstall(b) ? '' : nextDueBox(b, ev), ndUrgent = /falls over Christmas/.test(ndHtml);
+  const ndDue = (/Next service due: <span[^>]*>([^<]+)/.exec(ndHtml) || [])[1];
   const gross = Math.round((b.price_cents / 100 + S.extras.reduce((a, x) => a + xPrice(x), 0)) * 100) / 100;
   const creditBal = (S.credits[b.customer_id] || 0) / 100;
   const creditUse = !paid && S.useCredit ? Math.round(Math.max(0, Math.min(creditBal, gross)) * 100) / 100 : 0;
@@ -1274,20 +1320,19 @@ function renderSide() {
   const fl = floating(b), sRow = S.sessions.find(x => x.session_date === b.session_date && x.location_id === b.location_id);
   const when = isInstall(b) ? (b.details.locked ? '' : '≈ ') + fmtTime(installEstimate(b, sRow)) : fl ? '≈ ' + fmtTime((sRow && estFor(sRow).get(b.id)) ?? b.start_min) : fmtTime(b.start_min);
   el.innerHTML = `<div class="label">${esc(LOC(b.location_id))} · ${longDate(b.session_date)} · <span class="t">${when}</span></div>
-    <h2 style="font-size:1.5rem;cursor:pointer" id="edN" title="Open customer details">${esc(fullName(c))} <span style="font-size:1rem;color:var(--brand)">✎</span></h2><div class="empty">${esc(c.mobile || '')}</div>
-    ${b.vehicle || c.vehicle ? `<div style="font-weight:700;margin-top:4px">Vehicle: ${esc(vLabel(c, b.vehicle))}</div>` : ''}
-    <div style="margin:8px 0"><button class="btn ghost" id="edC" style="width:100%">Open and edit customer details</button></div>
+    <h2 style="font-size:1.5rem;cursor:pointer" id="edN" title="Open customer details">${esc(fullName(c))} <span style="font-size:1rem;color:var(--brand)">✎</span></h2>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 8px"><span><span class="empty">${esc(c.mobile || '')}</span>${b.vehicle || c.vehicle ? `<br><b>Vehicle: ${esc(vLabel(c, b.vehicle))}</b>` : ''}</span><button class="chip" id="edC">Customer details</button></div>
     ${priceReqBox(c)}
-    <div class="facts"><div class="fact"><div class="label">Installed</div><div class="v">${yDate(ev.installDate)}</div></div>
-      <div class="fact hot"><div class="label" style="color:var(--bad)">Service date</div><div class="v" style="color:var(--bad)">${(w => w ? yDate(w.due) : '—')(serviceWindow(ev, b.session_date))}</div></div>
+    <div class="facts"><div class="fact hot"><div class="label" style="color:var(--bad)">Service date</div><div class="v" style="color:var(--bad)">${(w => w ? yDate(w.due) : '—')(serviceWindow(ev, b.session_date))}</div></div>
+      <div class="fact"><div class="label">Installed</div><div class="v">${yDate(ev.installDate)}</div></div>
       <div class="fact"><div class="label">Subsidy</div><div class="v">${dv.subsidyActive ? (dv.subsidyOverdue ? 'Active<br><span class="flag" style="color:var(--warn)">15 months passed ' + yDate(dv.subsidyEnds) + ' — on until Dräger emails</span>' : dv.subsidyEnds ? 'Until ' + yDate(dv.subsidyEnds) : 'Active') : 'None'}</div></div>
-      <div class="fact"><div class="label">Theft protection</div><div class="v">${ev.theftProtection ? 'Yes' : 'No'}</div></div>
+      <div class="fact"><div class="label">Theft prot.</div><div class="v">${ev.theftProtection ? 'Yes' : 'No'}</div></div>
       <div class="fact"><div class="label">Apply date</div><div class="v">${yDate(d.exitEligible)}${c.apply_date_set_by==='customer'?'<br><span class="flag" style="color:var(--warn)">NZTA date, set by customer</span>':''}</div></div></div>
     ${flag ? `<div class="alert">⚑ ${esc(flag)}</div>` : ''}
     ${(() => { const ph = [['zeroAlcoholLicencePhoto', 'View zero alcohol licence photo'], ['approvalPhoto', 'View NZTA approval photo']]
         .filter(([k]) => typeof b.details?.[k] === 'string' && b.details[k].includes('/'));
       return ph.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${ph.map(([k, n]) => `<button class="btn brand" data-photo="${k}">${n}</button>`).join('')}</div>` : ''; })()}
-    ${isInstall(b) ? installBox(b) : nextDueBox(b, ev)}
+    ${isInstall(b) ? installBox(b) : ndUrgent ? nextDueBox(b, ev) : ''}
     ${billBox(b, paid)}
     ${fl && !b.approved_at ? `<div class="alert" style="background:var(--warn-soft);color:var(--ink)">Placeholder only — no time is held. It moves later if a service books that time.</div>
       <div class="grid2"><button class="btn brand" id="apRem">Approve removal</button><button class="btn ghost" data-st="cancelled">Decline</button></div>` : ''}
@@ -1295,10 +1340,11 @@ function renderSide() {
       <div class="grid2"><button class="btn" id="lockRem">Lock time now</button><button class="btn ghost" data-st="cancelled">Decline</button></div>` : ''}
     ${!fl && b.status === 'pencilled' ? `${b.kind === 'service' ? '<div class="alert" style="background:var(--warn-soft);color:var(--ink)">Late request, made after online bookings closed. The customer has been told not to come until you confirm. They get an email either way.</div>' : ''}${b.kind === 'service' ? confirmTimePick(b, sRow) : ''}<div class="grid2"><button class="btn brand" ${b.kind === 'service' ? 'id="cfGo"' : 'data-st="confirmed"'}>${b.kind === 'removal' ? 'Accept removal' : 'Confirm request'}</button><button class="btn ghost" data-st="cancelled">Decline</button></div>` : ''}
     <div style="margin-top:10px">${b.details?.blank && !b.price_cents ? '' : `<div class="co-line co-main"><span>${esc(mainName(b))}${b.details?.price_note ? `<br><span class="empty">${b.details.item_from ? `Was ${esc(b.details.item_from)}${b.details.orig_price_cents != null ? ` (${money(b.details.orig_price_cents / 100)})` : ''}` : `Changed from ${money((b.details.orig_price_cents ?? 0) / 100)}`} — ${esc(b.details.price_note)}</span>` : ''}</span>
-        <span class="t">${money(b.price_cents/100)}${paid ? '' : ' <button class="chip" id="chgPrice" style="padding:0 8px">Edit price</button>'}</span></div><div id="priceBox"></div>`}${paid || b.kind !== 'service' || b.details?.install || b.details?.temporary || b.details?.blank ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="chip" id="chgItem">Change item</button><button class="chip" id="rmItem">Remove item</button></div><div id="itemBox"></div>`}
+        <span class="t">${money(b.price_cents/100)}${paid ? '' : ' <button class="chip" id="chgPrice" style="padding:0 8px;font-weight:600">Edit price</button>'}</span></div><div id="priceBox"></div>`}${paid || b.kind !== 'service' || b.details?.install || b.details?.temporary || b.details?.blank ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="chip" id="chgItem">Change item</button><button class="chip" id="rmItem">Remove item</button></div><div id="itemBox"></div>`}
       ${S.extras.map((x, i) => `<div class="co-line"><span>${esc(xName(x))}${paid ? '' : ` <button class="chip" data-rx="${i}" title="Remove" style="padding:0 7px">×</button>`}</span><span class="t">${money(xPrice(x))}</span></div>`).join('')}
       ${paid && b.details?.credit_used_cents ? `<div class="co-line credit"><span>Account credit used</span><span class="t">−${money(b.details.credit_used_cents / 100)}</span></div>` : ''}
       ${paid ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="chip" data-x="vr">+ Violation reset $100</button><button class="chip" data-x="vr-disc">+ Mech/battery $60</button><button class="chip" data-x="mouthpiece">+ Mouthpieces $25</button>${S.extras.length?'<button class="chip" id="clrX">Clear</button>':''}</div>
+      <details class="more" id="moreBox" ${S.moreOpen ? 'open' : ''}><summary>Other charges: Dräger fees, call-out, labour</summary>
       <div style="display:flex;gap:6px;margin-top:6px"><select id="moreFee" style="flex:1"><option value="">More Dräger charges…</option>
         <optgroup label="Services">${services.filter(x=>['service','violation','removal','install','changeover'].includes(x.group)).map(x=>`<option value="${x.id}">${esc(x.name)} — ${money(x.price)}</option>`).join('')}</optgroup>
         <optgroup label="Fees">${services.filter(x=>['fee','data'].includes(x.group)).map(x=>`<option value="${x.id}">${esc(x.name)} — ${money(x.price)}</option>`).join('')}</optgroup>
@@ -1310,12 +1356,12 @@ function renderSide() {
       <div style="display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap"><input id="lbN" value="Labour" placeholder="What for" style="min-width:70px;flex:1">
         <input id="lbQ" type="number" inputmode="decimal" step="any" min="0" value="1" placeholder="qty / hrs" style="width:64px"> ×
         $<input id="lbP" type="number" inputmode="decimal" step="0.01" min="0" placeholder="each" value="${esc(lsGet('wi_lb_rate'))}" style="width:80px">
-        <button class="btn ghost" id="addLb">Add</button></div>
+        <button class="btn ghost" id="addLb">Add</button></div></details>
       ${!S.creditsOff && creditBal > 0 ? `<label class="chip credit" style="display:inline-flex;gap:6px;margin-top:8px"><input type="checkbox" id="useCr" ${S.useCredit ? 'checked' : ''}> Use account credit (${money(creditBal)} available)</label>` : ''}
       ${creditUse ? `<div class="co-line credit"><span>Account credit</span><span class="t">−${money(creditUse)}</span></div>` : ''}`}
       <div class="co-total"><span>Total</span><span class="t">${money(paid ? paidTotal : total)}</span></div>
-      <div class="empty">Includes GST ${money((paid ? paidTotal : total) * 3 / 23)}</div></div>
-    ${S.creditsOff ? '' : `<div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${creditBal > 0 && (paid || !S.useCredit) ? `<span class="empty credit">Account credit: ${money(creditBal)}</span>` : ''}<button class="chip" id="crOpen">Add / view account credit</button></div><div id="crBox" style="margin-top:6px"></div>`}
+      <div class="gstrow"><span class="empty">Includes GST ${money((paid ? paidTotal : total) * 3 / 23)}</span>${S.creditsOff ? '' : `<span style="display:flex;gap:8px;align-items:center">${creditBal > 0 && (paid || !S.useCredit) ? `<span class="empty credit">Credit: ${money(creditBal)}</span>` : ''}<button class="chip" id="crOpen">Account credit</button></span>`}</div></div>
+    ${S.creditsOff ? '' : '<div id="crBox" style="margin-top:6px"></div>'}
     ${paid && !paidTotal && b.details?.credit_used_cents ? `<div class="alert" style="background:var(--ok-soft);color:var(--ok)">Covered by account credit.</div>
       <div id="rcBox" style="margin-top:8px"></div>
       <div id="undoBox" style="margin-top:8px"><button class="btn ghost" id="undoPay" style="width:100%">Cancel sale and redo</button></div>`
@@ -1323,23 +1369,23 @@ function renderSide() {
       <div id="rcBox" style="margin-top:8px"></div>
       <div id="undoBox" style="margin-top:8px"><button class="btn ghost" id="undoPay" style="width:100%">Cancel sale and redo</button></div>`
       : creditUse > 0 && total === 0 ? `<div style="margin-top:12px"><button class="btn" data-pay="on_account" style="width:100%">Complete — covered by account credit</button></div>`
-      : `${b.bill && b.bill.status === 'sent' ? '' : `<div style="margin-top:12px"><button class="btn brand" id="plOpen" style="width:100%">Send pay link by email or text</button><div id="plBox"></div></div>`}
-        ${part ? `<div class="alert" style="background:var(--ok-soft);color:var(--ink)">Part paid: <b>${money(partPaid)}</b> so far (${esc(b.payments.map(p => money(p.amount_cents / 100) + ' ' + PAYM(p.method)).join(', '))}).
+      : `${part ? `<div class="alert" style="background:var(--ok-soft);color:var(--ink)">Part paid: <b>${money(partPaid)}</b> so far (${esc(b.payments.map(p => money(p.amount_cents / 100) + ' ' + PAYM(p.method)).join(', '))}).
           <div style="font-size:1.3rem;font-weight:800;margin-top:4px">Still to pay: ${money(due)}</div>
           <button class="chip" id="undoPay" style="margin-top:6px">Cancel these payments and redo the sale</button><div id="undoBox"></div></div>` : ''}
-        <div class="label" style="margin-top:12px">Take payment</div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 6px"><b>Paying now $</b><input id="payAmt" type="number" inputmode="decimal" step="0.01" min="0.01" value="${Math.max(0, due).toFixed(2)}" style="width:120px;font-size:1.2rem;font-weight:700" aria-label="Amount being paid now">
-          <span class="empty">Change this for a part payment, then tap how they are paying. What is left shows here after. They get one receipt once it is all paid.</span></div><div class="grid2">
-        ${[['card_terminal','EFTPOS'],...(CFG.surcharge_button ? [['tap_to_pay','Surcharged card' + (surPct() ? ' +' + surPct() + '%' : '')]] : []),['cash','Cash'],['on_account','On account']].map(([v,l],i)=>`<button class="btn ${i?'ghost':''}" data-pay="${v}">${l}</button>`).join('')}</div>
-        <div class="grid2"><button class="btn ghost" data-st="arrived">Arrived</button><button class="btn ghost" data-st="no_show">No-show</button></div>
-        <div style="margin-top:6px"><button class="btn ghost" data-st="cancelled" style="width:100%">Cancel booking</button></div>`}`;
+        <div class="payhead"><label for="payAmt"><b>Paying now $</b><br><span class="empty">Type less for a part payment</span></label><input id="payAmt" type="number" inputmode="decimal" step="0.01" min="0.01" value="${Math.max(0, due).toFixed(2)}"></div>
+        <div class="pay">${[['card_terminal','EFTPOS'],...(CFG.surcharge_button ? [['tap_to_pay','Surcharged card' + (surPct() ? ' +' + surPct() + '%' : '')]] : []),['cash','Cash'],['on_account','On account']].map(([v,l],i)=>`<button class="btn ${i?'ghost':''}" data-pay="${v}">${l}</button>`).join('')}</div>
+        ${b.bill && b.bill.status === 'sent' ? '' : `<div style="margin-top:8px"><button class="btn ghost" id="plOpen" style="width:100%">Send a pay link by email or text</button><div id="plBox"></div></div>`}
+        <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="chip" data-st="arrived">Arrived</button><button class="chip" data-st="no_show">No-show</button><button class="chip" data-st="cancelled" style="color:var(--bad);margin-left:auto">Cancel booking</button></div>`}
+    ${ndHtml && !ndUrgent ? `<details class="more" id="ndFold" ${S.ndOpen ? 'open' : ''}><summary>Next service due: ${ndDue || ''}</summary>${ndHtml}</details>` : ''}`;
   el.scrollTop = scrollWas;
   if (isInstall(b)) wireInstall(b);
+  if ($('moreBox')) $('moreBox').ontoggle = () => { S.moreOpen = $('moreBox').open; };
+  if ($('ndFold')) $('ndFold').ontoggle = () => { S.ndOpen = $('ndFold').open; };
   if (paid && $('rcBox')) receiptBox($('rcBox'), b);
   const backToRun = async () => { await loadBookings(true); renderRun(); };
   const plo = $('plOpen'); if (plo) plo.onclick = () => {
     plo.remove();
-    $('plBox').innerHTML = `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap">$<input id="plAmt" type="number" inputmode="decimal" step="0.01" min="1" value="${total.toFixed(2)}" style="width:110px" aria-label="Amount to request"></div>
+    $('plBox').innerHTML = `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap">$<input id="plAmt" type="number" inputmode="decimal" step="0.01" min="1" value="${due.toFixed(2)}" style="width:110px" aria-label="Amount to request"></div>
       <div style="margin-top:6px"><label class="label" for="plEm">Send to email</label><input id="plEm" type="email" autocapitalize="off" value="${esc(c.email || '')}"></div>
       <div style="margin-top:6px"><label class="label" for="plMb">or text to mobile</label><input id="plMb" type="tel" inputmode="tel" value="${esc(c.mobile || '')}"></div>
       <div class="empty" style="margin-top:4px">Change these if someone else is paying. Pick text or email; each sends to the box it is next to. They get a link to pay by card (2.5% card fee added online). It shows as paid here once they pay.</div>
@@ -1607,6 +1653,11 @@ function confirmTimePick(b, sRow) {
     <select id="cfT" style="width:100%;margin-bottom:6px">${times.map(t => `<option value="${t}" ${t === b.start_min ? 'selected' : ''} ${taken.has(t) ? 'disabled' : ''}>${fmtTime(t)}${t === b.start_min ? ' (asked for)' : taken.has(t) ? ' — taken' : ''}</option>`).join('')}</select>`;
 }
 async function setStatus(b, st) {
+  if (st === 'cancelled') {
+    if (partOf(b)) return toast('They have already paid part of this. Cancel those payments first', true);
+    const what = b.status === 'pencilled' ? 'Decline this request' : 'Cancel this booking';
+    if (!confirm(`${what}?\n\n${fullName(b.customer || {})}, ${longDate(b.session_date)}\n\nTheir spot goes back to being free.`)) return;
+  }
   const { error } = await db.from('bookings').update({ status: st, ...(st === 'cancelled' ? { cancelled_at: new Date().toISOString() } : {}) }).eq('id', b.id);
   if (error) return toast(errMsg(error), true);
   toast(st === 'cancelled' ? 'Booking cancelled — the slot is free again' : 'Updated');
@@ -1652,12 +1703,23 @@ async function removeItem(b, why) {
 }
 // One part of a sale paid in parts. Each part is its own payment (so cash and card totals stay right) and gets its own receipt,
 // which lists the sale, then takes off what was paid earlier and what is still to pay, so it adds up to this payment.
+// Just before recording money, check nobody else has: another phone or tab, or the customer paying a link online.
+async function payClash(b) {
+  document.querySelectorAll('[data-pay]').forEach(x => x.disabled = true);
+  const { data, error } = await db.from('payments').select('id').eq('booking_id', b.id);
+  if (error) { document.querySelectorAll('[data-pay]').forEach(x => x.disabled = false); toast('Nothing recorded. Could not check for earlier payments: ' + errMsg(error), true); return true; }
+  const had = b.payments.map(p => p.id).sort().join(), now = (data || []).map(p => p.id).sort().join();
+  if (had === now) return false;
+  await loadBookings(true); S.extras = preExtras(b.id); renderRun();
+  toast('Nothing recorded. A payment for this sale is already in the system. Check it below', true); return true;
+}
 async function takePart(b, method, amt, due, creditUse = 0) {
   if (creditUse > 0) return toast('Untick account credit to take a part payment', true);
   if (method === 'on_account') return toast('Part payments are for money taken now. Use EFTPOS, card or cash', true);
   const prior = (partOf(b) || {}).paid_cents || 0, amtC = Math.round(amt * 100), afterC = Math.round(due * 100) - amtC;
   const real = realExtras(S.extras), feeC = method === 'tap_to_pay' && surPct() ? Math.round(amtC * surPct() / 100) : 0;
   if (!confirm(`${afterC > 0 ? 'Part payment' : 'Last payment'} by ${PAYM(method)}.\n\nPaying now ${money(amtC / 100)}${feeC ? ` + ${surPct()}% surcharge ${money(feeC / 100)} = ${money((amtC + feeC) / 100)}` : ''}\n${afterC > 0 ? 'Still to pay after this: ' + money(afterC / 100) : 'This pays the sale in full.'}\n\nRecord it?`)) return;
+  if (await payClash(b)) return;
   const lines = [...real];
   if (feeC) lines.push({ n: `Card surcharge ${surPct()}%`, q: 1, p: feeC / 100, sur: true });
   if (prior) lines.push({ n: 'Less: paid earlier', q: 1, p: -prior / 100, part: true });
@@ -1682,6 +1744,7 @@ async function takePart(b, method, amt, due, creditUse = 0) {
 }
 async function takePayment(b, method, total, creditUse = 0) {
   if (total < 0) return toast('Total is below $0 — reduce the discount', true);
+  if (await payClash(b)) return;
   document.querySelectorAll('[data-pay]').forEach(x => x.disabled = true);
   // a sale on an earlier day is recorded on that day, so its GST receipt carries that date
   const back = b.session_date < nzToday() ? { taken_at: b.session_date + 'T12:00:00+13:00' } : {};
@@ -1697,8 +1760,10 @@ async function takePayment(b, method, total, creditUse = 0) {
     const r = await db.from('customer_credits').insert({ customer_id: b.customer_id, booking_id: b.id, amount_cents: -Math.round(creditUse * 100), reason: 'Used at checkout ' + longDate(b.session_date) });
     if (r.error) toast('Paid, but the credit could not be taken off their account: ' + errMsg(r.error), true);
   }
-  await db.from('bookings').update({ status: 'completed', ...(creditUse > 0 ? { details: { ...(b.details || {}), credit_used_cents: Math.round(creditUse * 100) } } : {}) }).eq('id', b.id);
-  S.extras = []; S.useCredit = false; toast(total ? `Paid ${money(total)}` : 'Done — covered by account credit'); await loadBookings(); renderRun();
+  const done = await db.from('bookings').update({ status: 'completed', ...(creditUse > 0 ? { details: { ...(b.details || {}), credit_used_cents: Math.round(creditUse * 100) } } : {}) }).eq('id', b.id);
+  S.extras = []; S.useCredit = false;
+  if (done.error) toast('Payment recorded, but the booking could not be marked paid: ' + errMsg(done.error), true); else toast(total ? `Paid ${money(total)}` : 'Done — covered by account credit');
+  await loadBookings(); renderRun();
 }
 
 // ---------- add booking (staff) ----------
