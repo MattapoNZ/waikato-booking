@@ -694,6 +694,7 @@ const engV = (c, v) => !v ? eng(c) : { ...eng(c), installDate: v.install_date, r
 const XMAS_FROM = '2026-12-19', XMAS_TO = '2027-01-10';   // next due dates in here get flagged at checkout to be moved
 const vLabel = (c, v) => v ? v.label : (c.vehicle || 'First vehicle');
 // customer search terms: name, mobile, email, rego/vehicle name (first vehicle and any extra vehicles), ignoring spaces in regos
+const stoppedNote = c => c.sms_stopped_at ? `<div style="margin-top:6px"><b style="color:#c0392b">No texts: replied STOP (seen ${new Date(c.sms_stopped_at).toLocaleDateString('en-NZ', { day: 'numeric', month: 'short', timeZone: 'Pacific/Auckland' })})</b><div class="empty">Texts to this number probably won't arrive, including sign-in codes. They can text START to the same number to get them back.</div></div>` : '';
 async function custSearchOr(q, withEmail) {
   q = q.replace(/[,()%*]/g, ' ').trim(); const ns = q.replace(/\s+/g, '');
   const pats = [...new Set([q, ns].filter(x => x.length >= 2))];
@@ -1421,7 +1422,7 @@ function renderSide() {
   const when = isInstall(b) ? (b.details.locked ? '' : '≈ ') + fmtTime(installEstimate(b, sRow)) : fl ? '≈ ' + fmtTime((sRow && estFor(sRow).get(b.id)) ?? b.start_min) : (b.details?.approx ? '≈ ' : '') + fmtTime(b.start_min);
   el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="label">${esc(LOC(b.location_id))} · ${longDate(b.session_date)} · <span class="t">${when}</span></span>${canMove(b) ? '<button class="chip" id="mvOpen" style="border-color:var(--brand);color:var(--brand);font-weight:700;flex:none">Change time</button>' : ''}</div><div id="mvBox"></div>${canMove(b) && b.kind === 'service' && !isInstall(b) && b.location_id !== 'mobile' && !b.payments.length && S.sessions.some(x => x.session_date === b.session_date && x.location_id === b.location_id) ? '<div style="text-align:right"><button class="chip" id="coMake" style="margin-top:4px">Make it a call-out</button></div><div id="coMakeBox"></div>' : ''}${b.location_id === 'mobile' && b.details?.place ? `<div class="empty"><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.details.place)}" target="_blank" rel="noopener">${esc(b.details.place)}</a></div>` : ''}
     <h2 style="font-size:1.5rem;cursor:pointer" id="edN" title="Open customer details">${esc(fullName(c))} <span style="font-size:1rem;color:var(--brand)">✎</span></h2>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 8px"><span><span class="empty">${esc(c.mobile || '')}</span>${b.vehicle || c.vehicle ? `<br><b>Vehicle: ${esc(vLabel(c, b.vehicle))}</b>` : ''}</span><button class="chip" id="edC">Customer details</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 8px"><span><span class="empty">${esc(c.mobile || '')}</span>${c.sms_stopped_at ? '<br><b style="color:#c0392b">No texts: replied STOP</b>' : ''}${b.vehicle || c.vehicle ? `<br><b>Vehicle: ${esc(vLabel(c, b.vehicle))}</b>` : ''}</span><button class="chip" id="edC">Customer details</button></div>
     ${priceReqBox(c)}
     <div class="facts"><div class="fact hot"><div class="label" style="color:var(--bad)">Service date</div><div class="v" style="color:var(--bad)">${(w => w ? yDate(w.due) : '—')(serviceWindow(ev, b.session_date))}</div></div>
       <div class="fact"><div class="label">Installed</div><div class="v">${yDate(ev.installDate)}</div></div>
@@ -2840,7 +2841,7 @@ function editCustomer(c, target = 'cside', after = renderCustomers) {
   const d = customerDates(eng(c), nzToday()), el = $(target);
   const m = allowedServices(eng(c), services, nzToday()).find(x => x.group === 'service');
   el.innerHTML = `${target === 'side' ? '<button class="chip" id="edBack">← Back to checkout</button>' : ''}
-    <h2>${esc(fullName(c))}</h2><div class="empty">${esc(c.mobile || '')} · ${esc(c.email || '')}</div>
+    <h2>${esc(fullName(c))}</h2><div class="empty">${esc(c.mobile || '')} · ${esc(c.email || '')}</div>${stoppedNote(c)}
     <div class="empty">Pays now: <b>${m ? esc(m.name) + ' ' + money(m.price) : '—'}</b></div>
     <div class="ctabs" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-tab="details" style="flex:1">Details</button><button class="btn ghost" data-tab="send" style="flex:1">Send</button><button class="btn ghost" data-tab="docs" style="flex:1">Documents</button><button class="btn ghost" data-tab="hist" style="flex:1">History</button></div>
     <div data-pane="send" hidden>
