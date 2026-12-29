@@ -607,7 +607,9 @@ const NOTICES = [{ until: '2026-12-21', html: '<b>Morrinsville is moving to Tues
   { until: '2027-01-26', html: '<b>School holiday hours, 22 December to 26 January.</b> Morrinsville runs 9:00 to 9:20am on Tuesdays, and Cambridge on Tuesdays starts a little later. Between Christmas and New Year there is one day, Wednesday 30 December, by request only. Check the time when you book.' }];
 const vBookings = v => S.bookings.filter(b => (b.vehicle_id || '') === (v ? v.id : ''));
 // vid: undefined = any vehicle; '' = first vehicle; otherwise that vehicle
-const live = (k, data = false, vid) => S.bookings.find(b => b.kind === k && (b.service_id === 'data') === data && ['pencilled','confirmed'].includes(b.status) && b.session_date >= nzToday()
+// changeovers and installs are their own job: they never stand in for the monthly service
+const OFF_JOBS = ['chg', 'reinst', 'reinst-cx', 'inst', 'inst-cx', 'inst-sub'];
+const live = (k, data = false, vid) => S.bookings.find(b => b.kind === k && !OFF_JOBS.includes(b.service_id) && (b.service_id === 'data') === data && ['pencilled','confirmed'].includes(b.status) && b.session_date >= nzToday()
   && (vid === undefined || (b.vehicle_id || '') === vid));
 const monthlyOn = (d, v = null) => allowedServices(engV(v), services, d).find(s => s.group === 'service');
 const removalOn = d => allowedServices(eng(), services, d).find(s => s.group === 'removal');
@@ -944,16 +946,16 @@ async function signOut() { try { await db.rpc('log_event', { p_kind: 'signed_out
 // ---------- data ----------
 async function load() {
   const today = nzToday();
-  const [me, bk, av, rav, rt, rq, sd, sg, ts, co] = await withTimeout(Promise.all([
+  const [me, bk, av, rav, rt, rq, sd, sg, ts, co, of] = await withTimeout(Promise.all([
     db.rpc('my_profile'),
     db.from('bookings').select('*').gte('session_date', addDays(today, -60)).neq('status', 'cancelled').order('session_date'),
     db.rpc('my_availability', { p_kind: 'service' }),
     db.rpc('my_availability', { p_kind: 'removal' }),
     db.rpc('my_removal_times'),
     db.from('service_requests').select('*').order('created_at', { ascending: false }).limit(3),
-    db.rpc('my_sign_docs'), db.rpc('my_signed_docs'), db.rpc('my_training_status'), db.rpc('my_callouts')]), 20000, 'Loading');
+    db.rpc('my_sign_docs'), db.rpc('my_signed_docs'), db.rpc('my_training_status'), db.rpc('my_callouts'), db.rpc('my_offers')]), 20000, 'Loading');
   const bad = [me, bk, av, rav, rt, rq].find(r => r.error); if (bad) throw bad.error;
-  S.me = me.data; S.signDocs = sd.error ? [] : (sd.data || []); S.signedDocs = sg.error ? [] : (sg.data || []); S.trainStatus = ts.error ? {} : (ts.data || {}); S.callouts = co.error ? null : (co.data || []); S.bookings = bk.data; S.rTimes = rt.data || []; S.requests = rq.data || [];
+  S.offers = of.error ? [] : (of.data || []); S.me = me.data; S.signDocs = sd.error ? [] : (sd.data || []); S.signedDocs = sg.error ? [] : (sg.data || []); S.trainStatus = ts.error ? {} : (ts.data || {}); S.callouts = co.error ? null : (co.data || []); S.bookings = bk.data; S.rTimes = rt.data || []; S.requests = rq.data || [];
   const byDay = (a, b) => (a.session_date + String(a.offered_min).padStart(4, '0')).localeCompare(b.session_date + String(b.offered_min).padStart(4, '0'));
   S.avail = (av.data || []).sort(byDay); S.rAvail = (rav.data || []).sort(byDay);
 }
@@ -1442,10 +1444,10 @@ function nzToUtc(date, mins) {
 }
 const icsTime = dt => dt.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 function calEvent(b, est) {
-  const l = b.details?.place ? { name: b.details.place } : LOC(b.location_id), rem = b.kind === 'removal', fl = rem && b.time_locked === false;
-  const start = nzToUtc(b.session_date, est), end = new Date(start.getTime() + (rem ? 15 : 10) * 60000);
-  const title = 'Interlock ' + (rem ? (b.details?.temporary ? 'temporary removal' : 'removal') : b.service_id === 'data' ? 'data reading' : 'service') + ' – Waikato Interlocks';
-  const desc = (fl ? 'Approximate time – it can move later and is confirmed on the morning. ' : '') +
+  const at = b.details?.place, l = at ? { name: at } : LOC(b.location_id), rem = b.kind === 'removal', fl = (rem && b.time_locked === false) || !!b.details?.approx;
+  const start = nzToUtc(b.session_date, est), end = new Date(start.getTime() + Math.max(rem ? 15 : 10, b.duration_mins || 0) * 60000);
+  const title = 'Interlock ' + (rem ? (b.details?.temporary ? 'temporary removal' : 'removal') : b.service_id === 'data' ? 'data reading' : b.service_id === 'chg' ? 'changeover' : /^(re)?inst/.test(b.service_id) ? 'install' : 'service') + ' – Waikato Interlocks';
+  const desc = (b.details?.approx ? 'Approximate time. ' : fl ? 'Approximate time – it can move later and is confirmed on the morning. ' : '') +
     (b.price_cents ? 'To pay on the day: ' + money(b.price_cents / 100) + '. ' : '') + 'Questions: text Matt on ' + MATT + '.';
   return { title, desc, where: l.name + (l.address ? ', ' + l.address : ''), start, end, uid: b.id + '@waikato-interlocks' };
 }
@@ -1462,6 +1464,31 @@ function downloadIcs(ev) {
 const googleCalUrl = ev => 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(ev.title) +
   '&dates=' + icsTime(ev.start) + '/' + icsTime(ev.end) + '&location=' + encodeURIComponent(ev.where) + '&details=' + encodeURIComponent(ev.desc);
 
+// ---------- a time Matt has offered for a request ----------
+const WHAT = { changeover: 'changeover', reinstall: 'reinstall', install: 'install', 'call-out': 'call-out' };
+function offerCards() {
+  return (S.offers || []).map((x, i) => { const o = x.offer, gone = o.date < nzToday(); return `<div class="card" style="border:3px solid var(--brand)" id="offer${i}"><h2>Matt has offered a time for your ${WHAT[x.what] || 'request'}</h2>
+    <div class="big">${longDate(o.date)}</div><div class="big t" style="color:var(--brand)">about ${fmtTime(o.min)}</div>
+    <p>${x.place ? `<b>${esc(x.place)}</b><br>` : ''}${esc(SVC(o.service).name)}: <b>${money(o.price_cents / 100)}</b> <span class="muted">to pay on the day</span></p>
+    ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
+    ${gone ? '<div class="note bad">That day has passed. Text Matt for a new time.</div>' : `<p><b>It is not booked until you accept it.</b></p>
+    <div data-oba="${i}"><button class="btn brand" data-oyes="${i}">Accept this time</button><button class="btn ghost" data-ono="${i}">It doesn't suit me</button></div>
+    <div data-obn="${i}" hidden><label class="f" for="ofw${i}">What days and times suit you?</label><textarea id="ofw${i}" rows="2" maxlength="300" placeholder="e.g. Thursday or Friday after 2pm"></textarea>
+      <button class="btn" data-osend="${i}">Send to Matt</button><button class="btn ghost" data-oback="${i}">Go back</button></div>`}</div>`; }).join('');
+}
+function wireOffers() {
+  const answer = async (btn, i, yes, msg) => {
+    const x = S.offers[i]; btn.disabled = true;
+    const { error } = await db.rpc('answer_offer', { p_kind: x.kind, p_id: x.id, p_accept: yes, p_at: x.offer.at, p_message: msg || null });
+    if (error) { toast(errMsg(error), true); if (/changed the time|no longer open/.test(errMsg(error))) return reload(); btn.disabled = false; return; }
+    if (yes) S.tab = 'home'; await reload(yes ? 'Booked in. See you then' : 'Sent. Matt will come back to you with another time'); scrollTo(0, 0);
+  };
+  const flip = (i, no) => { document.querySelector(`[data-oba="${i}"]`).hidden = no; document.querySelector(`[data-obn="${i}"]`).hidden = !no; };
+  document.querySelectorAll('[data-oyes]').forEach(b => b.onclick = () => answer(b, +b.dataset.oyes, true));
+  document.querySelectorAll('[data-ono]').forEach(b => b.onclick = () => { flip(b.dataset.ono, true); $('ofw' + b.dataset.ono).focus(); });
+  document.querySelectorAll('[data-oback]').forEach(b => b.onclick = () => flip(b.dataset.oback, false));
+  document.querySelectorAll('[data-osend]').forEach(b => b.onclick = () => { const t = $('ofw' + b.dataset.osend).value.trim(); if (t.length < 3) return toast('Tell Matt what days and times suit you', true); answer(b, +b.dataset.osend, false, t); });
+}
 function bookingCard(b) {
   const l = b.details?.place ? { name: b.details.place, address: b.details.place } : LOC(b.location_id), rem = b.kind === 'removal', fl = rem && b.time_locked === false;
   const est = fl ? (S.rTimes.find(x => x.booking_id === b.id) || {}).est_min ?? b.start_min : b.start_min;
@@ -1472,8 +1499,8 @@ function bookingCard(b) {
     : '<span class="pill ok">Confirmed</span>';
   return `<div class="card">${multi() && !rem ? `<div style="font-weight:700">${esc(vName(vById(b.vehicle_id)))}</div>` : ''}<div class="muted">${rem ? (b.details?.temporary ? 'Temporary removal' : 'Removal') : esc([SVC(b.service_id).name, ...bkExtras(b).map(k => SVC(k).name)].join(' + '))}</div>
     <div class="big">${longDate(b.session_date)}</div>
-    <div class="big t" style="color:var(--brand)">${fl || b.details?.place ? 'about ' : ''}${fmtTime(est)}</div>
-    <p>${b.details?.place ? `Matt comes to you: ${mapLink(l)}` : `<b>${esc(l.name)}</b><br>${mapLink(l)}`}</p><p>${state} &nbsp; <b>${money(b.price_cents / 100 + (rem ? 0 : bkExtras(b).reduce((a, k) => a + SVC(k).price, 0)))}</b> ${b.price_cents ? '<span class="muted">to pay on the day</span>' : ''}</p>
+    <div class="big t" style="color:var(--brand)">${fl || b.details?.approx ? 'about ' : ''}${fmtTime(est)}</div>
+    <p>${b.details?.place ? `Matt comes to you: ${mapLink(l)}` : `<b>${esc(l.name)}</b><br>${mapLink(l)}`}</p><p>${state} &nbsp; <b>${money(b.price_cents / 100 + (b.details?.callout ? +b.details.fee || 0 : 0) + (rem ? 0 : bkExtras(b).reduce((a, k) => a + SVC(k).price, 0)))}</b> ${b.price_cents ? '<span class="muted">to pay on the day</span>' : ''}</p>
     ${fl ? '<p class="muted">This time can move later if services are booked ahead of you. It is locked in on the morning.</p>' : ''}
     ${req ? '<div class="note"><b>Not confirmed yet.</b> Please do not come until Matt confirms it. We will email you either way.</div>' : ''}
     <div class="chips"><button class="chip" data-ics="${b.id}">Add to calendar</button><a class="chip" style="text-decoration:none" target="_blank" rel="noopener" href="${esc(googleCalUrl(calEvent(b, est)))}">Google Calendar</a></div>
@@ -1539,6 +1566,7 @@ function viewHome() {
   const today = nzToday(), e = eng(), d = customerDates(e, today), sv = live('service'), rm = live('removal'), m = monthlyOn(today), w = serviceWindow(e, today, servicedDates(S.bookings, services));
   const toApply = d.exitEligible ? Math.round((parseDate(d.exitEligible) - parseDate(today)) / 86400000) : null;
   $('view').innerHTML = `<h1>Hi ${esc(S.me.first_name || 'there')}</h1>
+    ${offerCards()}
     ${signCards()}
     ${(S.trainStatus || {}).required ? `<div class="card" style="border:4px solid #c62828;background:#fdecea;color:#3b0d0d;padding:22px 18px;text-align:center">
       <div style="font-size:.85rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#c62828">Action needed</div>
@@ -1555,6 +1583,7 @@ function viewHome() {
       const wv = serviceWindow(engV(v), today, servicedDates(multi() ? vBookings(v) : S.bookings, services));
       return s ? bookingCard(s) : `<div class="card"><h2>No service booked${multi() ? ': ' + esc(vName(v)) : ''}</h2>${wv ? `<p>${multi() ? 'Its' : 'Your'} next service is due around <b>${shortDate(wv.due)}</b>.</p>` : ''}<button class="btn" data-gobook="${vid}">Book a service</button></div>`; }).join('')}
     ${VEH().map(v => { const x = live('service', true, multi() ? (v ? v.id : '') : undefined); return x ? bookingCard(x) : ''; }).join('')}
+    ${S.bookings.filter(b => OFF_JOBS.includes(b.service_id) && ['pencilled', 'confirmed'].includes(b.status) && b.session_date >= today).map(bookingCard).join('')}
     ${rm ? bookingCard(rm) : ''}
     <h2 style="margin:20px 0 0">What do you need?</h2><div class="tiles">
       ${[['book', 'Book in', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'], ['asking', 'Handset asking for a service', '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 6h4M12 18v.01"/>'],
@@ -1574,6 +1603,7 @@ function viewHome() {
     <div class="card"><h2>Where to find us</h2><p class="muted">Addresses, maps and directions for each service location.</p>${whereHtml()}</div>
     ${homeScreenCard(true)}`;
   wireHomeScreen();
+  wireOffers();
   document.querySelectorAll('[data-tile]').forEach(b => b.onclick = () => { if (b.dataset.tile !== 'book') return openGuide(b.dataset.tile); S.tab = 'book'; render(); scrollTo(0, 0); });
   document.querySelectorAll('[data-exit]').forEach(b => b.onclick = () => { S.svc = b.dataset.exit; S.tab = 'book'; render(); });
   document.querySelectorAll('[data-heard]').forEach(b => b.onclick = () => { S.tab = b.dataset.heard; render(); scrollTo(0, 0); if (S.tab === 'me') setTimeout(() => showCard('lvF', 'lv'), 50); });
@@ -1705,6 +1735,7 @@ function calloutHtml() {
       <p class="muted">He fits call-outs around the times he is already out on the road, mostly Tuesdays and Thursdays. Mondays, Wednesdays and Fridays are harder, but you can still ask.</p>
       ${removalNotesHtml()}`;
   const lastBox = !last ? '' : `<div class="note ${last.status === 'accepted' ? 'ok' : 'bad'}"><b>${last.status === 'accepted' ? 'Matt can do your call-out' : 'Matt could not fit your call-out in'}</b> (${esc(last.address)})${last.reply ? `<br>${esc(last.reply)}` : ''}</div>`;
+  if (S.callouts.some(x => x.status === 'offered')) return '';   // the offer card is showing instead
   if (open) return `<div class="card"><h2>Call-out requested</h2><p><b>${esc(open.address)}</b></p><p>${esc(open.reason)}</p><p class="muted">When suits: ${esc(open.when_suits)}</p>
       <p><span class="pill warn">Waiting for Matt</span></p><div class="note"><b>Not booked yet.</b> Matt will get back to you with a time and the price.</div>
       <button class="btn ghost" id="coCancel">Withdraw this request</button></div>`;
@@ -1782,9 +1813,10 @@ function viewRem() {
 }
 
 function viewMore() {
-  const today = nzToday(), req = S.requests.find(x => x.status === 'requested' || x.status === 'accepted');
+  const today = nzToday(), req = S.requests.find(x => ['requested', 'accepted', 'offered'].includes(x.status));
   $('view').innerHTML = `<h1>Requests</h1><p class="muted">Tap what you need. Matt gets back to you with a time and the price.</p>
-    ${req ? `<div class="card"><h2>Changeover requested</h2><p>${esc(req.vehicle_year)} ${esc(req.vehicle_make)} ${esc(req.vehicle_model)} · ${esc(req.vehicle_rego)}</p><p><span class="pill warn">${req.status === 'accepted' ? 'Accepted — Matt will confirm a time' : 'Waiting for Matt'}</span></p></div>`
+    ${offerCards()}
+    ${req && req.status === 'offered' ? '' : req ? `<div class="card"><h2>${({ install: 'Install', reinstall: 'Reinstall' })[req.kind] || 'Changeover'} requested</h2><p>${esc(req.vehicle_year)} ${esc(req.vehicle_make)} ${esc(req.vehicle_model)} · ${esc(req.vehicle_rego)}</p><p><span class="pill warn">${req.status === 'accepted' ? 'Accepted — Matt will confirm a time' : 'Waiting for Matt'}</span></p></div>`
       : `<details class="card" id="chFold"><summary><h2>Move it to another vehicle<span class="muted">You are changing cars</span></h2></summary><p class="muted">Matt comes to you for this. Tell him about the vehicle and when suits, and he will be in touch with a time. $290 standard, $350 for push-button start, hybrid, EV or European.</p>
       <form id="chF"><div class="facts"><div><label class="f" for="vRego">Plate</label><input id="vRego" maxlength="6" autocapitalize="characters"></div><div><label class="f" for="vYear">Year</label><input id="vYear" inputmode="numeric" maxlength="4"></div>
         <div><label class="f" for="vMake">Make</label><input id="vMake" placeholder="Toyota"></div><div><label class="f" for="vModel">Model</label><input id="vModel" placeholder="Hilux"></div>
@@ -1812,6 +1844,7 @@ function viewMore() {
         <label class="f" for="iAddr">Where will the vehicle be?</label><input id="iAddr" autocomplete="street-address" placeholder="Address">
         <label class="f" for="iWhen">What day and time suits?</label><input id="iWhen" placeholder="e.g. Friday morning">
         <div id="riErr" class="note bad" hidden></div><button class="btn brand">Send reinstall request</button></form></details>`;
+  wireOffers();
   wireCallout();
   wireCancel();
   document.querySelectorAll('[data-rpick]').forEach(b => b.onclick = () => confirmRemoval(S.rAvail[+b.dataset.rpick]));
