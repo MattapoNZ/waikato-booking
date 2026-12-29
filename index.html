@@ -128,7 +128,7 @@ tr.free td{color:var(--muted)}
 .list .item:hover{background:var(--bg)}
 details.fold>summary::-webkit-details-marker{display:none}
 .side{scroll-margin-top:110px}
-.facts{grid-template-columns:repeat(3,minmax(0,1fr))}.fact.hot{grid-column:span 2}
+#side .facts{grid-template-columns:repeat(3,minmax(0,1fr))}.fact .v{overflow-wrap:anywhere}.fact.hot{grid-column:span 2}
 .more{border:2px solid var(--line);border-radius:8px;margin-top:8px;padding:0 10px}.more>summary{cursor:pointer;padding:9px 0;font-weight:600}.more[open]{padding-bottom:10px}
 .pay{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.pay .btn{min-height:52px;font-size:1.05rem;white-space:normal}
 .payhead{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}.payhead input{width:130px;font-size:1.25rem;font-weight:700;text-align:right}
@@ -827,6 +827,25 @@ function unfinishedHtml() {
     <div class="empty">No payment, no-show or cancellation was recorded. Tap one to open it and finish it off.</div>
     <div class="list">${u.map(b => `<div class="item" data-uf="${b.id}|${b.session_date}"><span><b>${esc(fullName(b.customer || {}))}</b> · ${longDate(b.session_date)}<br><span class="empty">${esc(LOC(b.location_id))} · ${esc(mainName(b))}${partOf(b) ? ' · part paid' : ''}</span></span><b class="t">${money(b.price_cents / 100)}</b></div>`).join('')}</div></details>`;
 }
+// Jobs at the customer's place (changeovers, call-outs) can fall on days with no session, so they get their own list.
+async function loadOffsite() {
+  try {
+    const { data, error } = await db.from('bookings').select('id,session_date,start_min,location_id,service_id,price_cents,status,kind,details,customer:customers(first_name,last_name)')
+      .eq('location_id', 'mobile').gte('session_date', nzToday()).in('status', ['confirmed', 'arrived', 'pencilled']).order('session_date').limit(50);
+    if (!error) S.offsite = (data || []).filter(b => !isBlock(b)).sort((a, b) => a.session_date.localeCompare(b.session_date) || a.start_min - b.start_min);
+  } catch (e) {}
+}
+function offsiteHtml() {
+  const u = S.offsite || []; if (!u.length) return '';
+  return `<details class="todo" style="background:var(--brand-soft);border-color:var(--brand)" id="offBox" ${S.offOpen ? 'open' : ''}><summary>${u.length} off-site job${u.length > 1 ? 's' : ''} coming up · next ${longDate(u[0].session_date)}</summary>
+    <div class="list">${u.map(b => `<div class="item" data-uf="${b.id}|${b.session_date}"><span><b>${esc(fullName(b.customer || {}))}</b> · ${longDate(b.session_date)}, ${b.details?.approx ? 'about ' : ''}${fmtTime(b.start_min)}<br><span class="empty">${esc(mainName(b))}${b.details?.place ? ' · ' + esc(b.details.place) : ''}</span></span><b class="t">${money(b.price_cents / 100)}</b></div>`).join('')}</div></details>`;
+}
+async function openBooking(id, d) {
+  S.date = S.picked = d; S.sel = null; S.todoOpen = false;
+  await loadSessions(); if (S.date !== d) return false;
+  if (S.bookings.some(b => b.id === id)) { S.sel = id; S.extras = preExtras(id); S.useCredit = false; }
+  return true;
+}
 async function loadBookings(noLock) {
   const want = S.date;   // the day this load is for; a slower earlier load must not overwrite a newer day's list
   const { data, error } = await db.from('bookings')
@@ -850,7 +869,7 @@ async function loadBookings(noLock) {
   if (want !== S.date) return;   // Matt has picked another day while this was loading
   S.bookings = data;
   await loadCredits(cids);
-  await Promise.all([loadPriceReqs(), loadUnfinished()]);
+  await Promise.all([loadPriceReqs(), loadUnfinished(), loadOffsite()]);
   // Keep each pencilled install's stored time in step with its estimate (the customer app and reminders read it).
   if (!noLock) {
     const drift = data.filter(b => isInstall(b) && !b.details.locked && b.status !== 'cancelled')
@@ -913,7 +932,7 @@ function render() {
 }
 
 // ---------- how-to guides for the run sheet ----------
-const GUIDES = [["Do a call-out after a session", ["If they are already booked, tap them and tap Make it a call-out. If not, tap + Call-out after on that session.", "Put in the address, travel time and your call-out charge.", "It goes straight after the last booking, before any installs. If an install is already locked in and overlaps, it asks if you want to push it back.", "Tap Copy text for them to send the customer the time and total."]], ["Change someone's booking time", ["Tap the customer on the run sheet, then Change time.", "Pick the day and place, then a free time. You can also type any time.", "Choose whether to email them, text them, or not tell them.", "Tap Move. Their reminders and your Google calendar follow the new time."]], ["Take a payment", ["Tap the customer on the run sheet.", "Check the item and price in the orange box. Tap Edit price or Change item if it is wrong.", "Add anything extra, such as a violation reset or mouthpieces.", "Tap how they paid. The receipt is emailed by itself."]], ["Take part cash, part card", ["Change the amount in the Paying now box to what they are paying first.", "Tap how they paid that part. What is left shows straight away.", "Do the same for the next part, until nothing is left.", "They get one receipt at the end showing each part."]], ["Surcharged card (payWave, credit card, Afterpay)", ["Tap Surcharged card. The app adds the percentage from Settings as its own line.", "Check the total it shows matches the terminal before you say yes.", "To change the percentage or hide the button, go to Settings."]], ["Fix a sale I put through wrong", ["Tap the customer, then Cancel sale and redo.", "Refund any card payment on the terminal yourself. The app can't do that part.", "Put the sale through again."]], ["Put through a job from another day", ["Go to Customers and find the person.", "Tap + New sale and pick the date you did the job.", "Choose what it was, then take the payment. The receipt carries the date you picked."]], ["Someone turns up without a booking", ["On that session tap + Walk-in sale.", "Find the customer, pick what they are having, then take the payment."]], ["Approve a removal", ["Tap the removal on the run sheet and look at the licence or approval photo.", "Tap Approve removal. The time stays approximate until the morning.", "To fix the time sooner, tap Lock time now."]], ["Close a day, or move it for a holiday", ["Go to Schedule and choose Cancel this day, then the location and date.", "To run it on another day, choose Add an extra session.", "Customers already booked are not told by the app. Text them from the session first."]], ["Text everyone in a session", ["On that session tap Text this session.", "Write the message, check who it goes to, then send it."]], ["Move someone's next service date", ["Tap the customer on the run sheet.", "Open Next service due and pick the new date.", "Only that one month moves. Their reminders follow the new date."]], ["Sign up a new customer", ["Send them book.waikatointerlocks.co.nz/?new by text or email.", "Their details show under Customers, New enquiries."]], ["Send training or a form to sign", ["Go to Customers and open the person.", "Tap Documents, then send the training, a PDF to sign, or the unauthorised removal form."]]];
+const GUIDES = [["Do a call-out after a session", ["If they are already booked, tap them and tap Make it a call-out. If not, tap + Call-out after on that session.", "Put in the address, travel time and your call-out charge.", "It goes straight after the last booking, before any installs. If an install is already locked in and overlaps, it asks if you want to push it back.", "Tap Copy text for them to send the customer the time and total."]], ["Give a request a time (changeover, install, call-out)", ["Go to Customers and open the request.", "Pick the day and a rough time. What else is on that day shows underneath.", "Check the job and the total price, then tap Send for them to accept.", "They accept it in the app and it goes in your run sheet and Google calendar. If it doesn't suit, you get an email with what they said.", "If you already agreed it by phone, tap Already agreed: book it in now."]], ["Change someone's booking time", ["Tap the customer on the run sheet, then Change time.", "Pick the day and place, then a free time. You can also type any time.", "Choose whether to email them, text them, or not tell them.", "Tap Move. Their reminders and your Google calendar follow the new time."]], ["Take a payment", ["Tap the customer on the run sheet.", "Check the item and price in the orange box. Tap Edit price or Change item if it is wrong.", "Add anything extra, such as a violation reset or mouthpieces.", "Tap how they paid. The receipt is emailed by itself."]], ["Take part cash, part card", ["Change the amount in the Paying now box to what they are paying first.", "Tap how they paid that part. What is left shows straight away.", "Do the same for the next part, until nothing is left.", "They get one receipt at the end showing each part."]], ["Surcharged card (payWave, credit card, Afterpay)", ["Tap Surcharged card. The app adds the percentage from Settings as its own line.", "Check the total it shows matches the terminal before you say yes.", "To change the percentage or hide the button, go to Settings."]], ["Fix a sale I put through wrong", ["Tap the customer, then Cancel sale and redo.", "Refund any card payment on the terminal yourself. The app can't do that part.", "Put the sale through again."]], ["Put through a job from another day", ["Go to Customers and find the person.", "Tap + New sale and pick the date you did the job.", "Choose what it was, then take the payment. The receipt carries the date you picked."]], ["Someone turns up without a booking", ["On that session tap + Walk-in sale.", "Find the customer, pick what they are having, then take the payment."]], ["Approve a removal", ["Tap the removal on the run sheet and look at the licence or approval photo.", "Tap Approve removal. The time stays approximate until the morning.", "To fix the time sooner, tap Lock time now."]], ["Close a day, or move it for a holiday", ["Go to Schedule and choose Cancel this day, then the location and date.", "To run it on another day, choose Add an extra session.", "Customers already booked are not told by the app. Text them from the session first."]], ["Text everyone in a session", ["On that session tap Text this session.", "Write the message, check who it goes to, then send it."]], ["Move someone's next service date", ["Tap the customer on the run sheet.", "Open Next service due and pick the new date.", "Only that one month moves. Their reminders follow the new date."]], ["Sign up a new customer", ["Send them book.waikatointerlocks.co.nz/?new by text or email.", "Their details show under Customers, New enquiries."]], ["Send training or a form to sign", ["Go to Customers and open the person.", "Tap Documents, then send the training, a PDF to sign, or the unauthorised removal form."]]];
 function renderGuide() {
   $('body').innerHTML = `<div class="panel" style="max-width:680px;margin-top:14px"><button class="chip" id="gBack">← Back to the run sheet</button><h2 style="margin-top:12px">How to</h2><p class="empty">Tap the job you want to do.</p>
     ${GUIDES.map(([t, st]) => `<details class="guide"><summary>${esc(t)}</summary><ol>${st.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`).join('')}</div>`;
@@ -977,14 +996,14 @@ function renderRun() {
   const STATUS = { confirmed:'Confirmed', pencilled:'Pencilled', arrived:'Arrived', completed:'Paid', no_show:'No-show' };
   if (!dates.includes(S.date)) { dates.push(S.date); dates.sort(); }
   $('body').innerHTML = `<div class="datebar"><label class="pick" title="Go to any day">${IC.day}Other day <input type="date" id="anyDay" value="${S.date}" aria-label="Go to any day"></label>${dates.map(d => `<button class="chip${d===nzToday()?' today':''}" aria-pressed="${d===S.date}" data-d="${d}">${d===nzToday()?'Today':longDate(d)}</button>`).join('')}</div>
-   ${S.payErr ? '<div class="alert"><b>Payments did not load.</b> Someone may show as unpaid when they have paid. Tap Refresh before taking any money.</div>' : ''}${unfinishedHtml()}
+   ${S.payErr ? '<div class="alert"><b>Payments did not load.</b> Someone may show as unpaid when they have paid. Tap Refresh before taking any money.</div>' : ''}${unfinishedHtml()}${offsiteHtml()}
    <div class="layout"><div class="panel">${day.length ? day.map(s => {
      if (s._virtual) {
        const vb = S.bookings.filter(b => b.location_id === s.location_id).sort((a, b) => a.start_min - b.start_min);
        const vt = vb.reduce((a, b) => a + b.payments.reduce((x, p) => x + p.amount_cents, 0), 0) / 100;
-       return `<div class="session loc-${esc(s.location_id)}"><div class="s-head"><h3>${esc(LOC(s.location_id))} <span class="empty" style="font-size:.9rem">no session · sales only</span></h3><span class="empty">${vb.length} sale${vb.length > 1 ? 's' : ''} · taken ${money(vt)}</span></div>
+       return `<div class="session loc-${esc(s.location_id)}"><div class="s-head"><h3>${esc(LOC(s.location_id))} <span class="empty" style="font-size:.9rem">${s.location_id === 'mobile' ? "at the customer's place" : 'no session · sales only'}</span></h3><span class="empty">${vb.length} sale${vb.length > 1 ? 's' : ''} · taken ${money(vt)}</span></div>
          <div class="tablewrap"><table><thead><tr><th>Time</th><th>Customer</th><th class="d-only">Service</th><th class="d-only">Price</th><th>Status</th></tr></thead><tbody>
-         ${vb.map(b => `<tr class="row ${b.id===S.sel?'sel':''}" data-b="${b.id}"><td class="t">${fmtTime(b.start_min)}</td><td><b>${esc(fullName(b.customer || {}))}</b></td><td class="d-only">${esc(mainName(b))}</td><td class="t d-only">${money(b.price_cents/100)}</td><td><span class="pill p-${b.status}">${STATUS[b.status] || b.status}</span></td></tr>`).join('')}
+         ${vb.map(b => `<tr class="row ${b.id===S.sel?'sel':''}" data-b="${b.id}"><td class="t">${b.details?.approx ? '≈ ' : ''}${fmtTime(b.start_min)}</td><td><b>${esc(fullName(b.customer || {}))}</b>${b.details?.place ? `<br><span class="empty">${esc(b.details.place)}</span>` : ''}</td><td class="d-only">${esc(mainName(b))}</td><td class="t d-only">${money(b.price_cents/100)}</td><td><span class="pill p-${b.status}">${STATUS[b.status] || b.status}</span></td></tr>`).join('')}
          </tbody></table></div><div style="margin-top:8px"><button class="btn" data-walk="${s.location_id}">+ Another sale here</button></div></div>`;
      }
      const sess = { start: s.start_min, end: s.end_min, slotMins: s.slot_mins, removalSlots: s.removal_slots, removalMins: s.removal_mins };
@@ -1054,12 +1073,11 @@ function renderRun() {
     if (error) return toast(/duplicate|unique/i.test(errMsg(error)) ? 'That location already has an extra session this day' : errMsg(error), true);
     S.picked = S.date; toast(`${LOC(loc)} session added for ${longDate(S.date)}`); await loadSessions(); renderRun();
   };
+  if ($('offBox')) $('offBox').ontoggle = () => { S.offOpen = $('offBox').open; };
   if ($('todoBox')) $('todoBox').ontoggle = () => { S.todoOpen = $('todoBox').open; };
   document.querySelectorAll('[data-uf]').forEach(x => x.onclick = async () => {
-    const [id, d] = x.dataset.uf.split('|'); S.date = S.picked = d; S.sel = null; S.todoOpen = false;
-    await loadSessions(); if (S.date !== d) return;
-    if (S.bookings.some(b => b.id === id)) { S.sel = id; S.extras = preExtras(id); S.useCredit = false; }
-    renderRun();
+    const [id, d] = x.dataset.uf.split('|');
+    if (await openBooking(id, d)) renderRun();
   });
   document.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => selectRow(tr.dataset.b));
   document.querySelectorAll('.slot').forEach(x => x.onclick = () => {
@@ -1142,8 +1160,7 @@ function placeCallout(b) {
   const sRow = S.sessions.find(x => x.session_date === b.session_date && x.location_id === b.location_id), t = installEstimate(b, sRow);
   return { start_min: t, details: { ...b.details, locked: b.session_date === nzToday() } };
 }
-// Reminder emails can't show a call-out address until step 53 is run, so they are marked as sent rather than give the wrong place.
-const coQuiet = () => { const n = new Date().toISOString(); return { email_day_before_at: n, email_30min_at: n, reminder_sent_at: n }; };
+const coQuiet = () => ({ email_30min_at: null });
 async function makeCallout(b) {
   const d = readCallout(); if (!d) return;
   $('coGo2').disabled = true;
@@ -1401,8 +1418,8 @@ function renderSide() {
   const partPaid = part ? (part.paid_cents || 0) / 100 : 0, due = Math.round((total - partPaid) * 100) / 100;   // still to pay on this sale
   const flag = profileFlag(c, b);
   const fl = floating(b), sRow = S.sessions.find(x => x.session_date === b.session_date && x.location_id === b.location_id);
-  const when = isInstall(b) ? (b.details.locked ? '' : '≈ ') + fmtTime(installEstimate(b, sRow)) : fl ? '≈ ' + fmtTime((sRow && estFor(sRow).get(b.id)) ?? b.start_min) : fmtTime(b.start_min);
-  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="label">${esc(LOC(b.location_id))} · ${longDate(b.session_date)} · <span class="t">${when}</span></span>${canMove(b) ? '<button class="chip" id="mvOpen" style="border-color:var(--brand);color:var(--brand);font-weight:700;flex:none">Change time</button>' : ''}</div><div id="mvBox"></div>${canMove(b) && b.kind === 'service' && !isInstall(b) && b.location_id !== 'mobile' && !b.payments.length && S.sessions.some(x => x.session_date === b.session_date && x.location_id === b.location_id) ? '<div style="text-align:right"><button class="chip" id="coMake" style="margin-top:4px">Make it a call-out</button></div><div id="coMakeBox"></div>' : ''}
+  const when = isInstall(b) ? (b.details.locked ? '' : '≈ ') + fmtTime(installEstimate(b, sRow)) : fl ? '≈ ' + fmtTime((sRow && estFor(sRow).get(b.id)) ?? b.start_min) : (b.details?.approx ? '≈ ' : '') + fmtTime(b.start_min);
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="label">${esc(LOC(b.location_id))} · ${longDate(b.session_date)} · <span class="t">${when}</span></span>${canMove(b) ? '<button class="chip" id="mvOpen" style="border-color:var(--brand);color:var(--brand);font-weight:700;flex:none">Change time</button>' : ''}</div><div id="mvBox"></div>${canMove(b) && b.kind === 'service' && !isInstall(b) && b.location_id !== 'mobile' && !b.payments.length && S.sessions.some(x => x.session_date === b.session_date && x.location_id === b.location_id) ? '<div style="text-align:right"><button class="chip" id="coMake" style="margin-top:4px">Make it a call-out</button></div><div id="coMakeBox"></div>' : ''}${b.location_id === 'mobile' && b.details?.place ? `<div class="empty"><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.details.place)}" target="_blank" rel="noopener">${esc(b.details.place)}</a></div>` : ''}
     <h2 style="font-size:1.5rem;cursor:pointer" id="edN" title="Open customer details">${esc(fullName(c))} <span style="font-size:1rem;color:var(--brand)">✎</span></h2>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 8px"><span><span class="empty">${esc(c.mobile || '')}</span>${b.vehicle || c.vehicle ? `<br><b>Vehicle: ${esc(vLabel(c, b.vehicle))}</b>` : ''}</span><button class="chip" id="edC">Customer details</button></div>
     ${priceReqBox(c)}
@@ -1731,7 +1748,7 @@ async function undoPayment(b) {
 // ---------- move a booking to another time, day or place ----------
 const canMove = b => !isBlock(b) && b.source !== 'walkin' && (['confirmed', 'arrived'].includes(b.status) || (b.status === 'pencilled' && b.kind === 'removal'));
 async function moveBooking(b) {
-  const box = $('mvBox'), c = b.customer || {}, rem = b.kind === 'removal', inst = isInstall(b), loose = rem || inst;
+  const box = $('mvBox'), c = b.customer || {}, off = b.location_id === 'mobile', rem = b.kind === 'removal', inst = isInstall(b), loose = !off && (rem || inst);
   box.innerHTML = '<div class="mv empty">Loading times…</div>';
   const today = nzToday(), { data: ss, error } = await db.rpc('sessions_between', { from_date: today < b.session_date ? today : b.session_date, to_date: shiftDay(today, 70) });
   if (!$('mvBox') || $('mvBox') !== box) return;
@@ -1740,29 +1757,29 @@ async function moveBooking(b) {
   const list = (ss || []).filter(x => x.session_date >= today || key(x) === here);
   if (!list.some(x => key(x) === here)) list.unshift({ location_id: b.location_id, session_date: b.session_date, start_min: b.start_min, end_min: b.start_min + 5, slot_mins: 5 });
   let pick = null, busy = new Set(), sess = null, seq = 0;   // pick: minutes, 'loose' = approximate, null = nothing chosen yet
-  const wasLoose = inst ? !b.details.locked : rem && !b.time_locked, mayFix = !rem || !!b.approved_at, hasMail = !!c.email, hasMob = !!c.mobile;
+  const wasLoose = off ? false : inst ? !b.details.locked : rem && !b.time_locked, mayFix = !rem || !!b.approved_at, hasMail = !!c.email, hasMob = !!c.mobile;
   box.innerHTML = `<div class="mv"><label class="label" for="mvS" style="margin-top:0">Day and place</label>
-    <select id="mvS">${list.map(x => `<option value="${esc(key(x))}" ${key(x) === here ? 'selected' : ''}>${longDate(x.session_date)} · ${esc(LOC(x.location_id))}${key(x) === here ? ' (now)' : ''}</option>`).join('')}</select>
+    ${off ? `<input id="mvS" type="date" min="${today}" value="${b.session_date}">` : `<select id="mvS">${list.map(x => `<option value="${esc(key(x))}" ${key(x) === here ? 'selected' : ''}>${longDate(x.session_date)} · ${esc(LOC(x.location_id))}${key(x) === here ? ' (now)' : ''}</option>`).join('')}</select>`}
     <div class="label">New time</div><div class="times" id="mvT"></div>
     ${mayFix ? '<label class="label" for="mvX">Or type any time</label><input id="mvX" type="time" step="300">' : '<div class="empty" style="margin-top:6px">Approve the removal first if you want to fix an exact time.</div>'}
     <label class="label" for="mvTell">Let them know</label><select id="mvTell">${hasMail ? `<option value="email">Email ${esc(c.email)}</option>` : ''}${hasMob ? `<option value="text">Text ${esc(c.mobile)}</option>` : ''}<option value="">Don't tell them</option></select>
     <button class="btn" id="mvGo" style="width:100%;margin-top:12px;white-space:normal" disabled>Pick a new time</button></div>`;
-  const at = () => $('mvS').value.split('|'), same = () => $('mvS').value === here;
+  const at = () => off ? ['mobile', $('mvS').value] : $('mvS').value.split('|'), same = () => at().join('|') === here;
   const noChange = () => same() && (pick === 'loose' ? wasLoose : !wasLoose && pick === b.start_min);
   const label = () => {
     const go = $('mvGo'); go.disabled = pick === null || noChange();
     go.textContent = pick === null ? 'Pick a new time' : noChange() ? 'That is their time now' : `Move to ${longDate(at()[1])}${pick === 'loose' ? ', time approximate' : ', ' + fmtTime(pick)}${{ email: ' and email them', text: ' and text them' }[$('mvTell').value] || ''}`;
   };
-  const len = Math.max(5, b.duration_mins || 5), clash = t => { if (inst) return false; for (let x = t; x < t + (rem ? len : 5); x++) if (busy.has(x)) return true; return false; };
+  const len = Math.max(5, b.duration_mins || 5), clash = t => { if (inst || off) return false; for (let x = t; x < t + (rem ? len : 5); x++) if (busy.has(x)) return true; return false; };
   const draw = () => {
-    const ts = []; if (!inst) for (let t = sess.start_min; t < sess.end_min; t += sess.slot_mins || 5) if (!clash(t) || (same() && t === b.start_min)) ts.push(t);
+    const ts = []; if (!inst && !off) for (let t = sess.start_min; t < sess.end_min; t += sess.slot_mins || 5) if (!clash(t) || (same() && t === b.start_min)) ts.push(t);
     $('mvT').innerHTML = (loose ? `<button class="chip ${pick === 'loose' ? 'on' : ''}" data-mt="loose">After the session (approximate)</button>` : '')
       + (mayFix ? ts.map(t => `<button class="chip t ${pick === t ? 'on' : ''}" data-mt="${t}">${fmtTime(t)}${same() && !wasLoose && t === b.start_min ? ' now' : ''}</button>`).join('') : '')
-      || '<span class="empty">That session is full. Type a time below, or pick another day.</span>';
+      || (off ? '<span class="empty">Type the time below.</span>' : '<span class="empty">That session is full. Type a time below, or pick another day.</span>');
     $('mvT').querySelectorAll('[data-mt]').forEach(x => x.onclick = () => { pick = x.dataset.mt === 'loose' ? 'loose' : +x.dataset.mt; if ($('mvX')) $('mvX').value = ''; draw(); label(); });
   };
   const load = async () => {
-    const my = ++seq, [loc, date] = at(); sess = list.find(x => key(x) === $('mvS').value); pick = null; label();
+    const my = ++seq, [loc, date] = at(); sess = off ? { start_min: 0, end_min: 0, slot_mins: 5 } : list.find(x => key(x) === $('mvS').value); pick = null; if (off && !date) return label(); label();
     if ($('mvX')) $('mvX').value = '';
     $('mvT').innerHTML = '<span class="empty">Loading times…</span>';
     const q = await db.from('bookings').select('id,start_min,duration_mins,kind,time_locked,details,status').eq('location_id', loc).eq('session_date', date).neq('status', 'cancelled');
@@ -1789,9 +1806,9 @@ async function moveBooking(b) {
     $('mvGo').disabled = true; $('mvGo').textContent = 'Moving…';
     const { data: done, error } = await db.from('bookings').update(upd).eq('id', b.id).eq('status', b.status).select('id');
     if (error || !done?.length) { const m = error ? errMsg(error) : ''; label(); return toast(/duplicate|unique/i.test(m) ? 'Someone just took that time. Pick another' : m || 'This booking has changed since you opened it. Tap Refresh', true); }
-    const when = `${longDate(date)} ${fixed ? 'at' : 'at about'} ${fmtTime(upd.start_min)}`; let note = '';
+    const when = `${longDate(date)} ${fixed && !b.details?.approx ? 'at' : 'at about'} ${fmtTime(upd.start_min)}`; let note = '';
     if (tell) {
-      const l = locations.find(x => x.id === loc) || {}, what = rem ? 'interlock removal' : isCallout(b) ? 'interlock call-out' : inst ? 'interlock install' : 'interlock booking', place = inst ? b.details.place || '' : [LOC(loc), l.address].filter(Boolean).join(', ');
+      const l = locations.find(x => x.id === loc) || {}, what = rem ? 'interlock removal' : isCallout(b) ? 'interlock call-out' : inst ? 'interlock install' : off ? 'interlock ' + (b.service_id === 'chg' ? 'changeover' : 'appointment') : 'interlock booking', place = inst || off ? b.details?.place || '' : [LOC(loc), l.address].filter(Boolean).join(', ');
       const body = `Hi ${c.first_name || 'there'}, your ${what} has been moved to ${when}${place ? ', ' + place : ''}.${fixed ? '' : ' The time is approximate until that morning.'} If that doesn't suit, text Matt on 027 264 6986.`;
       const q = tell === 'email' ? await db.rpc('staff_email_customer', { p_customer: c.id, p_subject: `Your ${what} has moved to ${when}`, p_body: body }) : await db.rpc('staff_text_customer', { p_customer: c.id, p_body: body });
       note = q.error ? `. They were NOT told: ${errMsg(q.error)}` : tell === 'email' ? '. Email sent' : '. Text sent';
@@ -2271,21 +2288,22 @@ async function renderCustomers() {
 // ---------- call-out requests (customers ask in the app for Matt to come to them) ----------
 // Session spots, for the driving distance to the call-out address.
 const SPOTS = [['cambridge', -37.8808164, 175.4632416], ['hamilton', -37.7750739, 175.2536215], ['morrinsville', -37.6503181, 175.5395813], ['kopu', -37.1850453, 175.5655817]];
-const CO_ST = { requested: 'New', accepted: 'Accepted', declined: 'Declined', done: 'Done', cancelled: 'Withdrawn' };
+const CO_ST = { requested: 'New', accepted: 'Accepted', declined: 'Declined', done: 'Done', cancelled: 'Withdrawn', offered: 'Waiting on them', booked: 'Booked' };
+const RQ_ST = { requested: 'New', offered: 'Waiting on them', accepted: 'Accepted', declined: 'Declined', booked: 'Booked' };
 // ---------- changeover, reinstall and install requests (customers ask in the app; Matt arranges the time on site) ----------
 const REQ_KINDS = ['changeover', 'reinstall', 'install'];
 const shiftDay = (d, n) => { const x = new Date(d + 'T12:00:00+13:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 const nzTomorrow = today => { const d = new Date((today || nzToday()) + 'T12:00:00+13:00'); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); };
 const REQ_LABEL = { changeover: 'Changeover', reinstall: 'Reinstall', install: 'Install' };
 async function loadChangeovers() {
-  const { data, error } = await db.from('service_requests').select('*, customer:customers(id,first_name,last_name,mobile,email)').in('kind', REQ_KINDS).neq('status', 'declined').order('created_at', { ascending: false }).limit(60);
+  const { data, error } = await db.from('service_requests').select('*, customer:customers(*)').in('kind', REQ_KINDS).neq('status', 'declined').order('created_at', { ascending: false }).limit(60);
   if (error) { $('ccount').textContent = errMsg(error); $('clist').innerHTML = ''; return; }
   S.changeovers = data;
   const { data: cl } = await db.from('date_claims').select('*, customer:customers(id,first_name,last_name,mobile,email)').eq('status', 'pending').order('created_at', { ascending: false }).limit(60);
   S.claims = cl || [];
-  $('ccount').textContent = 'Changeovers, reinstalls and installs customers have asked for in the app, and apply date or subsidy proof to check. Accept, then set the time you can get there.';
+  $('ccount').textContent = 'Changeovers, reinstalls and installs customers have asked for in the app, and apply date or subsidy proof to check. Tap one, pick a day and rough time, and send it for them to accept.';
   $('clist').innerHTML = S.claims.map(c => `<div class="item" data-claim="${c.id}"><span><b>${esc(fullName(c.customer || {}))}</b> <span class="pill p-pencilled">Check</span> ${c.kind === 'apply' ? 'Apply date' : 'Subsidy'} ${longDate(c.claimed_date)}</span>
-    <span class="empty" style="text-align:right">${billDay(c.created_at)}</span></div>`).join('') + data.map(r => `<div class="item" data-chg="${r.id}"><span><b>${esc(fullName(r.customer || {}))}</b> <span class="pill p-${r.status === 'requested' ? 'pencilled' : 'completed'}">${r.status === 'requested' ? 'New' : r.status === 'accepted' ? 'Accepted' : esc(r.status)}</span><br><span class="empty">${REQ_LABEL[r.kind] || 'Request'} · ${esc(r.vehicle_year || '')} ${esc(r.vehicle_make || '')} ${esc(r.vehicle_model || '')} · ${esc(r.vehicle_rego || '')}</span><br><span class="empty">${esc(r.site_address || '')}</span></span>
+    <span class="empty" style="text-align:right">${billDay(c.created_at)}</span></div>`).join('') + data.map(r => `<div class="item" data-chg="${r.id}"><span><b>${esc(fullName(r.customer || {}))}</b> <span class="pill p-${['requested', 'offered'].includes(r.status) ? 'pencilled' : 'completed'}">${r.offer?.answer && r.status === 'requested' ? "Time didn't suit" : RQ_ST[r.status] || esc(r.status)}</span><br><span class="empty">${REQ_LABEL[r.kind] || 'Request'} · ${esc(r.vehicle_year || '')} ${esc(r.vehicle_make || '')} ${esc(r.vehicle_model || '')} · ${esc(r.vehicle_rego || '')}</span><br><span class="empty">${esc(r.site_address || '')}</span></span>
     <span class="empty" style="text-align:right">${billDay(r.created_at)}</span></div>`).join('') || '<div class="empty">No requests</div>';
   $('clist').querySelectorAll('[data-claim]').forEach(it => it.onclick = () => showClaim(S.claims.find(c => c.id === it.dataset.claim)));
   $('clist').querySelectorAll('[data-chg]').forEach(it => it.onclick = () => { editChangeover(S.changeovers.find(r => r.id === it.dataset.chg)); if (matchMedia('(max-width:960px)').matches) setTimeout(() => $('cside')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
@@ -2316,72 +2334,96 @@ async function editChangeover(r) {
   const today = nzToday();
   const { data: up } = await db.from('bookings').select('session_date,start_min,service_id,status,kind').eq('customer_id', c.id).gte('session_date', today).neq('status', 'cancelled').order('session_date').limit(10);
   const upHtml = (up || []).length ? up.map(b => `<div class="slot"><span><b>${longDate(b.session_date)}</b> <span class="muted">${esc(b.kind === 'removal' ? 'Removal' : SVC(b.service_id).name)} · ${b.status === 'pencilled' ? 'not confirmed' : esc(b.status)}</span></span></div>`).join('') : '<div class="empty">No upcoming bookings</div>';
-  $('cside').innerHTML = `<h2>${REQ_LABEL[r.kind] || 'Request'}: ${esc(fullName(c))}</h2><div class="empty">Asked ${billDay(r.created_at)} · <span class="pill p-${open ? 'pencilled' : 'completed'}">${open ? 'New' : esc(r.status)}</span></div>
+  $('cside').innerHTML = `<h2>${REQ_LABEL[r.kind] || 'Request'}: ${esc(fullName(c))}</h2><div class="empty">Asked ${billDay(r.created_at)} · <span class="pill p-${open || r.status === 'offered' ? 'pencilled' : 'completed'}">${RQ_ST[r.status] || esc(r.status)}</span></div>
     <div class="facts"><div class="fact"><div class="label">Mobile</div><div class="v">${c.mobile ? `<a href="tel:${esc(c.mobile)}">${esc(c.mobile)}</a>` : '—'}</div></div><div class="fact"><div class="label">Vehicle</div><div class="v">${esc(r.vehicle_year || '')} ${esc(r.vehicle_make || '')} ${esc(r.vehicle_model || '')} · ${esc(r.vehicle_rego || '')}</div></div></div>
     <div class="label" style="margin-top:10px">Where</div><div><b>${esc(r.site_address || '—')}</b>${r.site_address ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.site_address)}" target="_blank" rel="noopener">map</a>` : ''}</div>
-    <div class="label" style="margin-top:8px">When suits</div><div>${esc(r.preferred_days || '')}${r.approx_time ? ' · ' + esc(r.approx_time) : ''}${!r.preferred_days && !r.approx_time ? '—' : ''}</div>
+    <div class="label" style="margin-top:8px">When suits</div><div>${esc([r.preferred_days, r.approx_time].filter(Boolean).join(' · ') || '—')}</div>
     ${r.notes ? `<div class="label" style="margin-top:8px">Notes</div><div>${esc(r.notes)}</div>` : ''}
     <div class="label" style="margin-top:12px">Their bookings from today</div>${upHtml}
-    <div class="label" style="margin-top:12px">Time you can get there</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input id="chgTime" value="${esc(r.agreed_time || '')}" placeholder="e.g. Tue 14 Dec, 3:30pm, 1 hour after Hamilton" style="flex:1 1 220px"><button class="btn ghost" id="chgSaveTime">Save time</button></div>
-    ${r.status === 'accepted' ? `<div class="label" style="margin-top:12px">Book it into Mobile</div>
-      ${r.booking_id ? `<div class="empty">Booked into Mobile. Check the Schedule for Mobile on that day.</div>` : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        <input id="chgDate" type="date" value="${nzTomorrow(today)}" style="flex:1 1 150px"><input id="chgClock" type="time" step="300" value="14:00" style="flex:1 1 110px"></div>
-        <div class="empty" style="margin-top:4px">Changeovers take 2 hours. Check the bookings above before you lock it in.</div>
-        <button class="btn brand" id="chgBook" style="width:100%;margin-top:8px">Book into Mobile</button>`}` : ''}
-    <div style="display:flex;gap:6px;margin-top:12px">${open ? '<button class="btn brand" id="chgAccept" style="flex:1">Accept</button><button class="btn ghost" id="chgDecline" style="flex:1">Decline</button>' : `<span class="empty">${esc(r.status)}</span>`}</div>
-    <div id="chgMsg" class="note bad" hidden style="margin-top:8px"></div><div id="chgDouble" hidden style="margin-top:8px"></div>`;
-  const fail = m => { const e = $('chgMsg'); e.textContent = m; e.hidden = false; };
-  const setStatus = async (status) => {
-    const { error } = await db.from('service_requests').update({ status }).eq('id', r.id);
-    if (error) return fail(errMsg(error));
-    toast(status === 'accepted' ? 'Accepted' : 'Declined'); loadChangeovers(); loadPriceReqs();
+    ${offerHtml('request', r)}
+    ${['requested', 'offered', 'accepted'].includes(r.status) ? '<button class="btn ghost" id="chgDecline" style="width:100%;margin-top:8px">Decline this request</button>' : ''}`;
+  wireOffer('request', r);
+  if ($('chgDecline')) $('chgDecline').onclick = async () => {
+    if (!confirm(`Decline ${fullName(c)}'s ${(REQ_LABEL[r.kind] || 'request').toLowerCase()}? The app does not tell them, so let them know.`)) return;
+    const { error } = await db.from('service_requests').update({ status: 'declined' }).eq('id', r.id);
+    if (error) return toast(errMsg(error), true);
+    toast('Declined'); await loadPriceReqs(); renderCustomers();
   };
-  const ac = $('chgAccept'); if (ac) ac.onclick = () => setStatus('accepted');
-  const dc = $('chgDecline'); if (dc) dc.onclick = () => setStatus('declined');
-  const bk = $('chgBook');
-  if (bk) bk.onclick = async () => {
-    const date = $('chgDate').value, clock = $('chgClock').value;
-    if (!date || !clock) return fail('Pick the day and the time');
-    if (date < today) return fail('That day has already gone');
-    const start = hmOf(clock), svc = SVC('chg'), price = (r.likely_install === 'complex' ? (svc.priceComplex || svc.price) : svc.price);
-    bk.disabled = true;
-    // Same customer already booked that day? Don't book until Matt has sorted which one stays.
-    const { data: dbl } = await db.from('bookings').select('id,service_id,kind,start_min,status,duration_mins').eq('customer_id', c.id).gte('session_date', shiftDay(date, -3)).lte('session_date', shiftDay(date, 3)).not('status', 'in', '(cancelled,no_show)');
-    if ((dbl || []).length && !bk.dataset.anyway) {
-      const lines = dbl.map(b => `${longDate(b.session_date)} ${b.kind === 'removal' ? 'Removal' : SVC(b.service_id).name} at ${fmtTime(b.start_min)}`);
-      const first = (c.first_name || '').trim() || 'there';
-      const msg = `Hi ${first}, it's Matt from Waikato Interlocks. We have more than one booking for you: ${[...lines, `Changeover on ${longDate(date)} at ${fmtTime(start)}`].join(', ')}. Which one would you like to keep? Reply and I'll cancel the other.`;
-      $('chgMsg').hidden = true;
-      const box = $('chgDouble');
-      box.hidden = false;
-      box.innerHTML = `<div class="note bad"><b>Double booking.</b> ${esc(fullName(c))} already has: ${esc(lines.join(', '))}.<br>Ask them which to keep. Copy this and send it from your phone, then book once they've replied.</div>
-        <textarea id="chgMsgTxt" rows="4" style="width:100%;margin-top:6px">${esc(msg)}</textarea>
-        <div style="display:flex;gap:6px;margin-top:6px"><button class="btn brand" id="chgSend" style="flex:1">Send text</button><button class="btn ghost" id="chgCopy" style="flex:1">Copy text</button><button class="btn ghost" id="chgAnyway" style="flex:1">Book anyway</button></div>`;
-      $('chgSend').onclick = async () => {
-        if (!confirm('Text this to ' + fullName(c) + '?')) return;
-        const { error: se } = await db.rpc('staff_text_customer', { p_customer: c.id, p_body: $('chgMsgTxt').value.trim() });
-        if (se) return toast(errMsg(se), true);
-        toast('Text sent to ' + fullName(c));
-      };
-      $('chgCopy').onclick = async () => { try { await navigator.clipboard.writeText($('chgMsgTxt').value); toast('Copied'); } catch (e) { $('chgMsgTxt').select(); toast('Select and copy the text', true); } };
-      $('chgAnyway').onclick = () => { bk.dataset.anyway = '1'; box.hidden = true; bk.disabled = false; bk.click(); };
-      bk.disabled = false;
-      return;
-    }
-    const { data: nb, error } = await db.from('bookings').insert({ customer_id: c.id, service_id: 'chg', location_id: 'mobile', session_date: date, start_min: start,
-      duration_mins: 120, kind: 'service', status: 'confirmed', source: 'staff', price_cents: price * 100, time_locked: false,
-      details: { changeover: true, requestId: r.id, vehicle: `${r.vehicle_year || ''} ${r.vehicle_make || ''} ${r.vehicle_model || ''} ${r.vehicle_rego || ''}`.trim(), place: r.site_address || null, locked: false } }).select().single();
-    if (error) { bk.disabled = false; return fail(errMsg(error)); }
-    const { error: e2 } = await db.from('service_requests').update({ status: 'booked', booking_id: nb.id, agreed_time: `${longDate(date)} ${fmtTime(start)}` }).eq('id', r.id);
-    if (e2) return fail(errMsg(e2));
-    toast('Booked into Mobile'); loadChangeovers();
+}
+// ---------- offer a day and rough time for a request; the customer accepts it in the app and it is then booked ----------
+const JOBS = ['chg', 'reinst', 'reinst-cx', 'inst', 'inst-cx', 'inst-sub', 'rem', 'svc-tp', 'svc', 'sub-tp', 'sub', 'vr', 'vr-disc', 'data'];
+const offerWhen = o => `${longDate(o.date)}, about ${fmtTime(o.min)}`;
+// the usual price and length for a job, for this customer
+function jobGuess(id, r) {
+  const v = SVC(id);
+  if (id.startsWith('inst')) { try { const q = installCharge(eng(r.customer || {}), services, { complex: id === 'inst-cx', today: nzToday() }); return { price: q.total, mins: v.duration || 120 }; } catch (e) {} }
+  if (id === 'chg') return { price: r.quoted_cents ? r.quoted_cents / 100 : r.likely_install === 'complex' ? v.priceComplex : v.price, mins: 120 };
+  return { price: v.price, mins: id.startsWith('reinst') ? 120 : id === 'rem' ? 30 : 15 };
+}
+function jobFor(kind, r) {
+  if (kind === 'callout') { if (r.removal_kind) return 'rem'; try { return allowedServices(eng(r.customer || {}), services, nzToday()).find(x => x.group === 'service').id; } catch (e) { return 'svc-tp'; } }
+  const cx = r.likely_install === 'complex';
+  return r.kind === 'changeover' ? 'chg' : r.kind === 'reinstall' ? (cx ? 'reinst-cx' : 'reinst') : r.customer?.subsidised ? 'inst-sub' : cx ? 'inst-cx' : 'inst';
+}
+// "4th January 2027, AM" -> 2027-01-04, to save picking it again
+function dateIn(text) {
+  const m = /(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.exec(text || ''); if (!m) return '';
+  const mo = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase()) / 3 + 1, today = nzToday();
+  for (const y of [+today.slice(0, 4), +today.slice(0, 4) + 1]) { const d = `${y}-${String(mo).padStart(2, '0')}-${m[1].padStart(2, '0')}`; if (d >= today && !isNaN(Date.parse(d))) return d < shiftDay(today, 120) ? d : ''; }
+  return '';
+}
+function offerHtml(kind, r) {
+  const o = r.offer, c = r.customer || {}, first = esc(c.first_name || 'They');
+  if (r.status === 'booked') return `<div class="alert" style="background:var(--ok-soft);color:var(--ink);margin-top:12px"><b>Booked${o ? ' for ' + offerWhen(o) : ''}.</b>${o ? '' : ' ' + esc(r.agreed_time || '')}</div>${r.booking_id ? '<button class="btn ghost" id="ofGo" style="width:100%;margin-top:8px">Open the booking</button>' : ''}`;
+  if (!['requested', 'offered', 'accepted'].includes(r.status)) return '';
+  const job = o?.service || jobFor(kind, r), g = jobGuess(job, r);
+  return `${r.status === 'offered' && o ? `<div class="alert" style="background:var(--brand-soft);color:var(--ink);margin-top:12px"><b>Waiting for ${first} to accept</b><br>${offerWhen(o)} · ${money(o.price_cents / 100)}<div class="empty">You get an email when they answer. To offer something else, change it below and send it again.</div></div>` : ''}
+    ${r.status === 'requested' && o?.answer ? `<div class="alert" style="margin-top:12px"><b>${offerWhen(o)} didn't suit.</b> ${first} said: ${esc(o.answer)}</div>` : ''}
+    <div class="mv" style="margin-top:12px"><b>${r.status === 'offered' ? 'Change the time' : 'Offer a time'}</b>
+      <div class="grid2"><div><label class="label" for="ofD">Day</label><input id="ofD" type="date" min="${nzToday()}" value="${o && !o.answer ? o.date : dateIn(kind === 'callout' ? r.when_suits : r.approx_time)}"></div>
+        <div><label class="label" for="ofT">About what time</label><input id="ofT" type="time" step="300" value="${o && !o.answer ? hhmm(o.min) : ''}"></div></div>
+      <div id="ofDay" class="empty" style="margin-top:6px"></div>
+      <label class="label" for="ofJ">Job</label><select id="ofJ">${JOBS.map(id => `<option value="${id}" ${id === job ? 'selected' : ''}>${esc(SVC(id).name)}</option>`).join('')}</select>
+      <div class="grid2"><div><label class="label" for="ofP">Total price $</label><input id="ofP" type="number" inputmode="decimal" step="0.01" min="0" value="${o ? o.price_cents / 100 : g.price}"></div>
+        <div><label class="label" for="ofM">Allow (mins)</label><input id="ofM" type="number" step="5" min="5" value="${o?.mins || g.mins}"></div></div>
+      ${kind === 'callout' ? '<div class="empty" style="margin-top:4px">That is the job only. Add your call-out charge to it.</div>' : ''}
+      <label class="label" for="ofN">Note to them (optional)</label><textarea id="ofN" rows="2" maxlength="400" style="width:100%" placeholder="e.g. Have both keys there">${esc(o?.note || '')}</textarea>
+      <label class="label" for="ofV">Let them know</label><select id="ofV">${c.email ? `<option value="email">Email ${esc(c.email)}</option>` : ''}${c.mobile ? `<option value="text">Text ${esc(c.mobile)}</option>` : ''}<option value="">Don't tell them (it still shows in their app)</option></select>
+      <button class="btn" id="ofSend" style="width:100%;margin-top:12px;white-space:normal">Send for them to accept</button>
+      <button class="btn ghost" id="ofBook" style="width:100%;margin-top:8px;white-space:normal">Already agreed: book it in now</button></div>`;
+}
+function wireOffer(kind, r) {
+  if ($('ofGo')) $('ofGo').onclick = async () => {
+    const { data } = await db.from('bookings').select('id,session_date,status').eq('id', r.booking_id).maybeSingle();
+    if (!data || data.status === 'cancelled') return toast('That booking has been cancelled', true);
+    S.view = 'run'; await openBooking(data.id, data.session_date); render();
   };
-  $('chgSaveTime').onclick = async () => {
-    const { error } = await db.from('service_requests').update({ agreed_time: $('chgTime').value.trim() || null }).eq('id', r.id);
-    if (error) return fail(errMsg(error));
-    toast('Time saved'); loadChangeovers();
+  if (!$('ofD')) return;
+  let seq = 0;
+  const day = async () => {   // what is already on that day, so the time offered fits around it
+    const d = $('ofD').value, my = ++seq; $('ofDay').textContent = ''; if (!d) return;
+    const [ss, bs] = await Promise.all([db.rpc('sessions_between', { from_date: d, to_date: d }), db.from('bookings').select('id,start_min,location_id,service_id,kind,details,customer:customers(first_name,last_name)').eq('session_date', d).neq('status', 'cancelled')]);
+    if (my !== seq || !$('ofDay')) return;
+    const jobs = (bs.data || []).filter(b => b.location_id === 'mobile' || isInstall(b)).sort((a, b) => a.start_min - b.start_min);
+    const lines = [...(ss.data || []).map(x => `${esc(LOC(x.location_id))} session ${fmtTime(x.start_min)}–${fmtTime(x.end_min)}`), ...jobs.map(b => `${esc(fullName(b.customer || {}))}, ${esc(mainName(b))} ≈ ${fmtTime(b.start_min)}`)];
+    $('ofDay').innerHTML = `<b>${longDate(d)}:</b> ${ss.error || bs.error ? 'could not check what else is on' : lines.join(' · ') || 'nothing else on'}`;
   };
+  $('ofD').onchange = day; day();
+  $('ofJ').onchange = () => { const g = jobGuess($('ofJ').value, r); $('ofP').value = g.price; $('ofM').value = g.mins; };
+  const send = async book => {
+    const d = $('ofD').value, t = $('ofT').value, price = parseFloat($('ofP').value), mins = parseInt($('ofM').value, 10), via = $('ofV').value, who = (r.customer || {}).first_name || 'them';
+    if (!d) return toast('Pick the day', true); if (!t) return toast('Pick a rough time', true);
+    if (d < nzToday()) return toast('That day has already gone', true);
+    if (!(price >= 0)) return toast('Enter the price', true); if (!(mins >= 5)) return toast('Enter how long to allow', true);
+    if (book && !confirm(`Book it in for ${longDate(d)}, about ${fmtTime(hmOf(t))}, without ${who} accepting it in the app?`)) return;
+    ['ofSend', 'ofBook'].forEach(k => $(k).disabled = true);
+    const { data, error } = await db.rpc('staff_offer_time', { p_kind: kind, p_id: r.id, p_date: d, p_min: hmOf(t), p_mins: mins, p_service: $('ofJ').value, p_price_cents: Math.round(price * 100), p_note: $('ofN').value.trim() || null, p_via: via, p_book: book });
+    if (error) { ['ofSend', 'ofBook'].forEach(k => $(k) && ($(k).disabled = false)); return toast(errMsg(error), true); }
+    const missed = via && data === 'none';
+    toast((book ? 'Booked in' : 'Offered') + (data === 'email' ? ' and emailed' : data === 'text' ? ' and texted' : missed ? ', but the message did NOT send. Tell them yourself' : ''), missed);
+    await loadPriceReqs(); renderCustomers();
+  };
+  $('ofSend').onclick = () => send(false); $('ofBook').onclick = () => send(true);
 }
 const crowKm = (a, b, c, d) => { const R = 6371, r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 // Find the address on the map (OpenStreetMap), then get road km and minutes from each session spot (OSRM).
@@ -2402,11 +2444,11 @@ async function calloutDistances(address) {
   return out;
 }
 async function loadCallouts() {
-  const { data, error } = await db.from('callout_requests').select('*, customer:customers(id,first_name,last_name,mobile,email,vehicle)').neq('status', 'cancelled').order('created_at', { ascending: false }).limit(60);
+  const { data, error } = await db.from('callout_requests').select('*, customer:customers(*)').neq('status', 'cancelled').order('created_at', { ascending: false }).limit(60);
   if (error) { $('ccount').textContent = /callout_requests/.test(errMsg(error)) ? 'Call-out requests are not switched on yet.' : errMsg(error); $('clist').innerHTML = ''; return; }
   S.callouts = data;
   $('ccount').textContent = 'Call-outs customers have asked for in the app. New ones are also emailed to you.';
-  $('clist').innerHTML = data.map(r => `<div class="item" data-co="${r.id}"><span><b>${esc(fullName(r.customer || {}))}</b> <span class="pill p-${r.status === 'requested' ? 'pencilled' : r.status === 'declined' ? 'cancelled' : 'completed'}">${CO_ST[r.status]}</span><br><span class="empty">${esc(r.address)}</span></span>
+  $('clist').innerHTML = data.map(r => `<div class="item" data-co="${r.id}"><span><b>${esc(fullName(r.customer || {}))}</b> <span class="pill p-${['requested', 'offered'].includes(r.status) ? 'pencilled' : r.status === 'declined' ? 'cancelled' : 'completed'}">${r.offer?.answer && r.status === 'requested' ? "Time didn't suit" : CO_ST[r.status]}</span><br><span class="empty">${esc(r.address)}</span></span>
     <span class="empty" style="text-align:right">${billDay(r.created_at)}${r.distances?.km ? '<br>' + (n => `${n[1]} km from ${LOC(n[0])}`)(Object.entries(r.distances.km).sort((a, b) => a[1] - b[1])[0]) : ''}</span></div>`).join('') || '<div class="empty">No call-out requests</div>';
   $('clist').querySelectorAll('[data-co]').forEach(it => it.onclick = () => { editCallout(S.callouts.find(r => r.id === it.dataset.co)); if (matchMedia('(max-width:960px)').matches) setTimeout(() => $('cside')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
 }
@@ -2432,10 +2474,10 @@ async function editCallout(r) {
     <div class="label" style="margin-top:12px">Distance from your session spots</div><div id="coDist">${r.distances ? calloutDistHtml(r) : '<div class="empty">Working out the driving distance…</div>'}</div>
     <button class="chip" id="coRedo" style="margin-top:6px">Work out the distance again</button>
     ${r.reply ? `<div class="label" style="margin-top:12px">What you told them</div><div class="alert" style="background:var(--bg);color:var(--ink)">${esc(r.reply)}</div>` : ''}
-    <div class="label" style="margin-top:12px">Your reply (time and price)</div>
-    <textarea id="coMsg" rows="3" maxlength="600" style="width:100%" placeholder="e.g. Tuesday about 1:30pm, after my Hamilton session. The call-out fee is $__ on top of the service."></textarea>
+    ${offerHtml('callout', r)}
+    ${['requested', 'offered', 'accepted'].includes(r.status) ? `<details class="more"><summary>Can't do it: decline</summary><textarea id="coMsg" rows="3" maxlength="600" style="width:100%" placeholder="Why, or what they could do instead (optional)"></textarea>
     <div class="empty">Sent by email, or a text if they have no email. They also see it in the app.</div>
-    <div class="grid2" style="margin-top:6px"><button class="btn brand" data-cod="accepted">Accept and send</button><button class="btn ghost" data-cod="declined">Decline and send</button></div>
+    <button class="btn ghost" data-cod="declined" style="width:100%;margin-top:6px">Decline and send</button></details>` : ''}
     <div class="grid2" style="margin-top:6px"><button class="btn ghost" data-cod="done">Mark done</button><button class="btn ghost" id="coCust">Open customer</button></div>`;
   const wireRate = () => { if ($('coRt')) $('coRt').onchange = () => { lsSet('wi_co_rate', $('coRt').value); $('coDist').innerHTML = calloutDistHtml(r); wireRate(); }; };
   const work = async () => {
@@ -2452,11 +2494,12 @@ async function editCallout(r) {
       el.innerHTML = data ? `<a href="${data.signedUrl}" target="_blank" rel="noopener">Open the photo</a>` : 'could not load';
     });
   }
+  wireOffer('callout', r);
   wireRate(); $('coRedo').onclick = work; if (!r.distances) work();
   $('coCust').onclick = async () => { const { data } = await db.from('customers').select('*').eq('id', r.customer_id).single(); if (data) editCustomer(data); };
   document.querySelectorAll('[data-cod]').forEach(b => b.onclick = async () => {
     const st = b.dataset.cod;
-    let msg = $('coMsg').value.trim();
+    let msg = st === 'done' ? '' : $('coMsg').value.trim();
     // A declined call-out goes back to the customer to choose a time and location themselves, unless you wrote your own note.
     if (st === 'declined' && !msg) msg = 'Matt could not approve this call-out as asked. Please choose a time and location for your removal in the app, under Removal, and he will confirm it.';
     if (st === 'accepted' && msg.length < 5) return toast('Add the time and price so they know what to expect', true);
