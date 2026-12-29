@@ -670,7 +670,7 @@ const bkExtras = b => (Array.isArray(b && b.details && b.details.extras) ? b.det
 const partOf = b => (b && b.details && b.details.part) || null;
 const realExtras = xs => (xs || []).filter(e => !(e && (e.sur || e.part)));
 const preExtras = id => { const b = (S.bookings || []).find(x => x.id === id); if (!b || b.status === 'cancelled') return [];
-  if (partOf(b)) return realExtras(partOf(b).extras); return !(b.payments || []).length ? bkExtras(b) : []; };
+  if (partOf(b)) return realExtras(partOf(b).extras); return !(b.payments || []).length ? [...bkExtras(b), ...(coFee(b) ? [{ n: 'Call-out charge', q: 1, p: coFee(b) }] : [])] : []; };
 // Settings saved in the database (app_settings), so they apply on every device. Defaults are used until loaded.
 const CFG = { surcharge_button: true, surcharge_pct: 0 };
 async function loadCfg() { try { const { data, error } = await db.from('app_settings').select('key,value'); if (!error) (data || []).forEach(r => { if (r.key in CFG) CFG[r.key] = r.value; }); } catch (e) {} }
@@ -723,14 +723,20 @@ const isBlock = b => !!b.details?.block;
 // the end of the last booking in that session + travel time (or "not before", if set), so it slides later as
 // services book. It locks on the morning of the day (or when Matt taps Lock time) and then stays put.
 // Stored as a booking: kind 'service', time_locked false, details { install: true, mins, travel, notBefore, place, locked }.
+// A call-out is the same thing with details.callout set: it goes straight after the session, ahead of any installs.
 const isInstall = b => !!b.details?.install;
+const isCallout = b => isInstall(b) && !!b.details.callout;
+const coFee = b => isCallout(b) ? (b.details.fee || 0) : 0;
+// call-outs that come before this job on the same day: all of them for an install, the ones added earlier for a call-out
+const calloutsBefore = b => S.bookings.filter(x => x.id !== b.id && x.location_id === b.location_id && x.status !== 'cancelled' && x.status !== 'no_show' && isCallout(x)
+  && (!isCallout(b) || (b.created_at && x.created_at < b.created_at) || !b.created_at));
 function installEstimate(b, sRow) {
   if (b.details?.locked) return b.start_min;
   if (!sRow) return b.start_min;
   const est = estFor(sRow);
   const ends = S.bookings.filter(x => x.location_id === b.location_id && x.status !== 'cancelled' && !isInstall(x) && !isBlock(x) && x.source !== 'walkin')
     .map(x => floating(x) ? (est.get(x.id) ?? x.start_min) + sRow.removal_mins : x.start_min + (x.duration_mins || sRow.slot_mins));
-  const lastEnd = ends.length ? Math.max(...ends) : sRow.start_min;
+  const lastEnd = Math.max(ends.length ? Math.max(...ends) : sRow.start_min, ...calloutsBefore(b).map(x => installEstimate(x, sRow) + (x.details.mins || 15)));
   const t = lastEnd + (b.details?.travel ?? 30);
   return Math.max(t, b.details?.notBefore ?? 0);
 }
@@ -856,7 +862,7 @@ async function loadBookings(noLock) {
     const open = data.filter(b => isInstall(b) && !b.details.locked && b.status !== 'cancelled');
     if (open.length) {
       const rs = await Promise.all(open.map(b => db.from('bookings').update({ start_min: installEstimate(b, S.sessions.find(x => x.session_date === b.session_date && x.location_id === b.location_id)), details: { ...b.details, locked: true } }).eq('id', b.id)));
-      if (rs.every(r => !r.error)) { toast('Today\'s install times are now locked in'); return loadBookings(true); }
+      if (rs.every(r => !r.error)) { toast('Today\'s call-out and install times are now locked in'); return loadBookings(true); }
     }
   }
   // On the day itself, approved removals take their solid time (once, then reload).
@@ -907,7 +913,7 @@ function render() {
 }
 
 // ---------- how-to guides for the run sheet ----------
-const GUIDES = [["Change someone's booking time", ["Tap the customer on the run sheet, then Change time.", "Pick the day and place, then a free time. You can also type any time.", "Choose whether to email them, text them, or not tell them.", "Tap Move. Their reminders and your Google calendar follow the new time."]], ["Take a payment", ["Tap the customer on the run sheet.", "Check the item and price in the orange box. Tap Edit price or Change item if it is wrong.", "Add anything extra, such as a violation reset or mouthpieces.", "Tap how they paid. The receipt is emailed by itself."]], ["Take part cash, part card", ["Change the amount in the Paying now box to what they are paying first.", "Tap how they paid that part. What is left shows straight away.", "Do the same for the next part, until nothing is left.", "They get one receipt at the end showing each part."]], ["Surcharged card (payWave, credit card, Afterpay)", ["Tap Surcharged card. The app adds the percentage from Settings as its own line.", "Check the total it shows matches the terminal before you say yes.", "To change the percentage or hide the button, go to Settings."]], ["Fix a sale I put through wrong", ["Tap the customer, then Cancel sale and redo.", "Refund any card payment on the terminal yourself. The app can't do that part.", "Put the sale through again."]], ["Put through a job from another day", ["Go to Customers and find the person.", "Tap + New sale and pick the date you did the job.", "Choose what it was, then take the payment. The receipt carries the date you picked."]], ["Someone turns up without a booking", ["On that session tap + Walk-in sale.", "Find the customer, pick what they are having, then take the payment."]], ["Approve a removal", ["Tap the removal on the run sheet and look at the licence or approval photo.", "Tap Approve removal. The time stays approximate until the morning.", "To fix the time sooner, tap Lock time now."]], ["Close a day, or move it for a holiday", ["Go to Schedule and choose Cancel this day, then the location and date.", "To run it on another day, choose Add an extra session.", "Customers already booked are not told by the app. Text them from the session first."]], ["Text everyone in a session", ["On that session tap Text this session.", "Write the message, check who it goes to, then send it."]], ["Move someone's next service date", ["Tap the customer on the run sheet.", "Open Next service due and pick the new date.", "Only that one month moves. Their reminders follow the new date."]], ["Sign up a new customer", ["Send them book.waikatointerlocks.co.nz/?new by text or email.", "Their details show under Customers, New enquiries."]], ["Send training or a form to sign", ["Go to Customers and open the person.", "Tap Documents, then send the training, a PDF to sign, or the unauthorised removal form."]]];
+const GUIDES = [["Do a call-out after a session", ["If they are already booked, tap them and tap Make it a call-out. If not, tap + Call-out after on that session.", "Put in the address, travel time and your call-out charge.", "It goes straight after the last booking, before any installs. If an install is already locked in and overlaps, it asks if you want to push it back.", "Tap Copy text for them to send the customer the time and total."]], ["Change someone's booking time", ["Tap the customer on the run sheet, then Change time.", "Pick the day and place, then a free time. You can also type any time.", "Choose whether to email them, text them, or not tell them.", "Tap Move. Their reminders and your Google calendar follow the new time."]], ["Take a payment", ["Tap the customer on the run sheet.", "Check the item and price in the orange box. Tap Edit price or Change item if it is wrong.", "Add anything extra, such as a violation reset or mouthpieces.", "Tap how they paid. The receipt is emailed by itself."]], ["Take part cash, part card", ["Change the amount in the Paying now box to what they are paying first.", "Tap how they paid that part. What is left shows straight away.", "Do the same for the next part, until nothing is left.", "They get one receipt at the end showing each part."]], ["Surcharged card (payWave, credit card, Afterpay)", ["Tap Surcharged card. The app adds the percentage from Settings as its own line.", "Check the total it shows matches the terminal before you say yes.", "To change the percentage or hide the button, go to Settings."]], ["Fix a sale I put through wrong", ["Tap the customer, then Cancel sale and redo.", "Refund any card payment on the terminal yourself. The app can't do that part.", "Put the sale through again."]], ["Put through a job from another day", ["Go to Customers and find the person.", "Tap + New sale and pick the date you did the job.", "Choose what it was, then take the payment. The receipt carries the date you picked."]], ["Someone turns up without a booking", ["On that session tap + Walk-in sale.", "Find the customer, pick what they are having, then take the payment."]], ["Approve a removal", ["Tap the removal on the run sheet and look at the licence or approval photo.", "Tap Approve removal. The time stays approximate until the morning.", "To fix the time sooner, tap Lock time now."]], ["Close a day, or move it for a holiday", ["Go to Schedule and choose Cancel this day, then the location and date.", "To run it on another day, choose Add an extra session.", "Customers already booked are not told by the app. Text them from the session first."]], ["Text everyone in a session", ["On that session tap Text this session.", "Write the message, check who it goes to, then send it."]], ["Move someone's next service date", ["Tap the customer on the run sheet.", "Open Next service due and pick the new date.", "Only that one month moves. Their reminders follow the new date."]], ["Sign up a new customer", ["Send them book.waikatointerlocks.co.nz/?new by text or email.", "Their details show under Customers, New enquiries."]], ["Send training or a form to sign", ["Go to Customers and open the person.", "Tap Documents, then send the training, a PDF to sign, or the unauthorised removal form."]]];
 function renderGuide() {
   $('body').innerHTML = `<div class="panel" style="max-width:680px;margin-top:14px"><button class="chip" id="gBack">← Back to the run sheet</button><h2 style="margin-top:12px">How to</h2><p class="empty">Tap the job you want to do.</p>
     ${GUIDES.map(([t, st]) => `<details class="guide"><summary>${esc(t)}</summary><ol>${st.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`).join('')}</div>`;
@@ -1019,12 +1025,12 @@ function renderRun() {
            + (nFree ? `<tr><td colspan="6" style="padding:6px 8px">${used.length || open ? '' : '<span class="empty">Nothing booked yet. </span>'}<button class="chip" data-showfree="${s.location_id}">${open ? 'Hide free times' : `Show ${nFree} free time${nFree > 1 ? 's' : ''}`}</button></td></tr>` : ''); })()}
        ${rs.length ? `<tr><td colspan="6" class="label" style="padding-top:12px">Removals · ${rs.length} of ${s.removal_slots} · ≈ times move as services book, until approved and locked on the day</td></tr>
        ${[...rs].sort((a, b) => rTime(a) - rTime(b)).map(b => row(0, b)).join('')}` : ''}
-       ${ins.length ? `<tr><td colspan="6" class="label" style="padding-top:12px">Installs · after the session · ≈ times move as services book, locked on the morning</td></tr>${ins.map(({ b, t }) => `<tr class="row ${b.id===S.sel?'sel':''}" data-b="${b.id}"><td class="t">${b.details.locked ? '' : '≈ '}${fmtTime(t)}</td>
-         <td><b>${esc(fullName(b.customer || {}))}</b> <span class="empty">· ${fmtDur(b.details.mins || 120)}${b.details.place ? ' · ' + esc(b.details.place) : ''}</span></td><td class="t d-only">${fmtTime(t)}–${fmtTime(t + (b.details.mins || 120))}</td>
-         <td class="d-only">${esc(SVC(b.service_id).name)}</td><td class="t d-only">${money(b.price_cents/100)}</td><td><span class="pill p-${b.status === 'completed' ? 'completed' : b.details.locked ? 'confirmed' : 'pencilled'}">${b.status === 'completed' ? 'Paid' : b.details.locked ? 'Time locked' : 'Pencilled'}</span></td></tr>`).join('')}` : ''}
+       ${ins.length ? `<tr><td colspan="6" class="label" style="padding-top:12px">After the session · call-outs first, then installs · ≈ times move as services book, locked on the morning</td></tr>${ins.map(({ b, t }) => `<tr class="row ${b.id===S.sel?'sel':''}" data-b="${b.id}"><td class="t">${b.details.locked ? '' : '≈ '}${fmtTime(t)}</td>
+         <td><b>${esc(fullName(b.customer || {}))}</b> ${isCallout(b) ? '<span class="pill p-arrived">Call-out</span> ' : ''}<span class="empty">· ${fmtDur(b.details.mins || 120)}${b.details.place ? ' · ' + esc(b.details.place) : ''}</span></td><td class="t d-only">${fmtTime(t)}–${fmtTime(t + (b.details.mins || 120))}</td>
+         <td class="d-only">${esc(SVC(b.service_id).name)}</td><td class="t d-only">${money(b.price_cents/100 + coFee(b))}</td><td><span class="pill p-${b.status === 'completed' ? 'completed' : b.details.locked ? 'confirmed' : 'pencilled'}">${b.status === 'completed' ? 'Paid' : b.details.locked ? 'Time locked' : 'Pencilled'}</span></td></tr>`).join('')}` : ''}
        ${ws.length ? `<tr><td colspan="6" class="label" style="padding-top:12px">Walk-ins</td></tr>${ws.map(b => row(b.start_min, b)).join('')}` : ''}
        </tbody></table></div>
-       <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-walk="${s.location_id}">+ Walk-in sale</button><button class="btn ghost" data-add="${s.location_id}">+ Add booking</button><button class="btn ghost" data-inst="${s.location_id}">+ Install after</button><button class="btn ghost" data-msg="${s.location_id}">Text this session</button>
+       <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-walk="${s.location_id}">+ Walk-in sale</button><button class="btn ghost" data-add="${s.location_id}">+ Add booking</button><button class="btn ghost" data-co-after="${s.location_id}">+ Call-out after</button><button class="btn ghost" data-inst="${s.location_id}">+ Install after</button><button class="btn ghost" data-msg="${s.location_id}">Text this session</button>
          <button class="btn ghost" data-sess="${s.location_id}">Hours / block / close</button></div></div>`;
    }).join('') : ''}
      ${realDay.length ? '' : `<h3 style="margin-top:12px">${longDate(S.date)}</h3><div class="empty">No session on this day.</div>`}
@@ -1063,6 +1069,7 @@ function renderRun() {
   document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { renderAddBooking(b.dataset.add); showSide(); });
   document.querySelectorAll('[data-walk]').forEach(b => b.onclick = () => { renderAddBooking(b.dataset.walk, true); showSide(); });
   document.querySelectorAll('[data-msg]').forEach(b => b.onclick = () => { renderMessage(b.dataset.msg); showSide(); });
+  document.querySelectorAll('[data-co-after]').forEach(b => b.onclick = () => { S.sel = null; renderAddBooking(b.dataset.coAfter, false, 'callout'); showSide(); });
   document.querySelectorAll('[data-inst]').forEach(b => b.onclick = () => { S.sel = null; renderAddBooking(b.dataset.inst, false, true); showSide(); });
   document.querySelectorAll('[data-sess]').forEach(b => b.onclick = () => { S.sel = null; renderSessionTools(b.dataset.sess); showSide(); });
   document.querySelectorAll('[data-showfree]').forEach(b => b.onclick = () => { S.showFree[b.dataset.showfree] = !S.showFree[b.dataset.showfree]; renderRun(); });
@@ -1074,36 +1081,108 @@ function renderRun() {
 
 function installBox(b) {
   const d = b.details, sRow = S.sessions.find(x => x.session_date === b.session_date && x.location_id === b.location_id), t = installEstimate(b, sRow);
-  return `<div class="alert" style="background:var(--brand-soft);color:var(--ink)"><b>Install ${d.locked ? 'at' : 'about'} ${fmtTime(t)}</b> · ${fmtDur(d.mins || 120)}${d.place ? '<br>' + esc(d.place) : ''}
+  return `<div class="alert" style="background:var(--brand-soft);color:var(--ink)"><b>${isCallout(b) ? 'Call-out' : 'Install'} ${d.locked ? 'at' : 'about'} ${fmtTime(t)}</b> · ${fmtDur(d.mins || 120)}${d.place ? `<br><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.place)}" target="_blank" rel="noopener">${esc(d.place)}</a>` : ''}
     <div class="empty" style="color:var(--ink)">${d.locked ? 'Time locked in.' : `Pencilled — ${d.travel ?? 30} min after the last booking${d.notBefore != null ? `, not before ${fmtTime(d.notBefore)}` : ''}. Moves later as services book; locks on the morning.`}</div>
-    <div class="grid2" style="margin-top:6px"><div><label class="label" for="inM">Allow (mins)</label><input id="inM" type="number" step="15" min="15" value="${d.mins || 120}" style="width:100%"></div>
+    <div class="grid2" style="margin-top:6px"><div><label class="label" for="inM">Allow (mins)</label><input id="inM" type="number" step="5" min="5" value="${d.mins || 120}" style="width:100%"></div>
       <div><label class="label" for="inT">Travel (mins)</label><input id="inT" type="number" step="5" min="0" value="${d.travel ?? 30}" style="width:100%"></div></div>
     <label class="label" for="inNB" style="margin-top:6px;display:block">Not before (optional)</label><input id="inNB" type="time" step="300" value="${d.notBefore != null ? hhmm(d.notBefore) : ''}" style="width:100%">
     <label class="label" for="inP" style="margin-top:6px;display:block">Where</label><input id="inP" value="${esc(d.place || '')}" style="width:100%">
     <div class="grid2" style="margin-top:6px"><button class="btn ghost" id="inSave">Save</button>${d.locked ? '<button class="btn ghost" id="inUnlock">Unlock time</button>' : `<button class="btn" id="inLock">Lock at ${fmtTime(t)}</button>`}</div>
+    ${isCallout(b) && !b.payments.length ? '<button class="btn ghost" id="inBack" style="width:100%;margin-top:6px">Not a call-out: put back in the session</button>' : ''}
     <button class="btn ghost" id="inCopy" style="width:100%;margin-top:6px">Copy text for ${esc((b.customer || {}).first_name || 'them')}</button></div>`;
 }
 function wireInstall(b) {
   const sRow = S.sessions.find(x => x.session_date === b.session_date && x.location_id === b.location_id);
   const save = async extra => {
     const mins = parseInt($('inM').value, 10), travel = parseInt($('inT').value, 10), nb = $('inNB').value;
-    if (!(mins >= 15)) return toast('Allow at least 15 minutes', true);
+    if (!(mins >= 5)) return toast('Allow at least 5 minutes', true);
     if (!(travel >= 0)) return toast('Enter the travel time', true);
     const details = { ...b.details, mins, travel, notBefore: nb ? hmOf(nb) : null, place: $('inP').value.trim().slice(0, 120) || null, ...extra };
     const upd = { details, duration_mins: mins };
     if (extra && extra.locked) upd.start_min = installEstimate({ ...b, details: { ...details, locked: false } }, sRow);
     const { error } = await db.from('bookings').update(upd).eq('id', b.id);
     if (error) return toast(errMsg(error), true);
-    toast(extra ? (extra.locked ? 'Install time locked' : 'Unlocked — it moves with bookings again') : 'Saved'); await loadBookings(true); renderRun();
+    toast(extra ? (extra.locked ? 'Time locked' : 'Unlocked — it moves with bookings again') : 'Saved'); await loadBookings(true); renderRun(); if (isCallout(b)) bumpInstalls(b.location_id);
+  };
+  if ($('inBack')) $('inBack').onclick = async () => {
+    if (!sRow) return toast('There is no session here that day', true);
+    const taken = new Set(S.bookings.filter(x => x.location_id === b.location_id && x.status !== 'cancelled' && x.time_locked !== false && !isInstall(x)).map(x => x.start_min));
+    let t = null; for (let x = sRow.start_min; x < sRow.end_min; x += sRow.slot_mins) if (!taken.has(x)) { t = x; break; }
+    if (t === null) return toast('That session is full', true);
+    if (!confirm(`Put ${fullName(b.customer || {})} back in the session at ${fmtTime(t)}? They are not told by the app.`)) return;
+    const { install, callout, mins, travel, notBefore, place, locked, fee, ...rest } = b.details;
+    const { error } = await db.from('bookings').update({ details: rest, start_min: t, duration_mins: SVC(b.service_id).duration || 5, time_locked: true }).eq('id', b.id);
+    if (error) return toast(errMsg(error), true);
+    toast('Back in the session at ' + fmtTime(t)); await loadBookings(true); S.extras = preExtras(b.id); renderRun();
   };
   $('inSave').onclick = () => save();
   if ($('inLock')) $('inLock').onclick = () => save({ locked: true });
   if ($('inUnlock')) $('inUnlock').onclick = () => save({ locked: false });
   $('inCopy').onclick = async () => {
     const t = installEstimate(b, sRow), c = b.customer || {};
-    const msg = `Hi ${c.first_name || ''}, it's Matt from Waikato Interlocks. Your interlock install ${b.session_date === nzToday() ? 'today' : 'on ' + longDate(b.session_date)} will be ${b.details.locked ? 'at' : 'about'} ${fmtTime(t)}${b.details.place ? ' at ' + b.details.place : ''}. It takes up to ${fmtDur(b.details.mins || 120)}. Please have your licence with you. Thanks!`;
+    const msg = isCallout(b) ? `Hi ${c.first_name || ''}, it's Matt from Waikato Interlocks. I'll be with you ${b.session_date === nzToday() ? 'today' : 'on ' + longDate(b.session_date)} at about ${fmtTime(t)}${b.details.place ? ' at ' + b.details.place : ''}. Total is ${money(b.price_cents / 100 + coFee(b))}. See you then!` : `Hi ${c.first_name || ''}, it's Matt from Waikato Interlocks. Your interlock install ${b.session_date === nzToday() ? 'today' : 'on ' + longDate(b.session_date)} will be ${b.details.locked ? 'at' : 'about'} ${fmtTime(t)}${b.details.place ? ' at ' + b.details.place : ''}. It takes up to ${fmtDur(b.details.mins || 120)}. Please have your licence with you. Thanks!`;
     try { await navigator.clipboard.writeText(msg); toast('Text copied — paste it into your messages'); } catch (e) { prompt('Copy this text:', msg); }
   };
+}
+// ---------- call-out straight after a session, before any installs ----------
+// The fields are shared by "+ Call-out after" and "Make it a call-out" on a booking that is already there.
+const calloutFields = (d = {}) => `<label class="label" for="cfP" style="margin-top:8px;display:block">Where</label><input id="cfP" placeholder="Address, with the town" maxlength="120" value="${esc(d.place || '')}" style="width:100%">
+    <div class="grid2" style="margin-top:6px"><div><label class="label" for="cfT2">Travel (mins)</label><input id="cfT2" type="number" step="5" min="0" value="${d.travel ?? 10}" style="width:100%"></div>
+      <div><label class="label" for="cfM">Allow (mins)</label><input id="cfM" type="number" step="5" min="5" value="${d.mins || 15}" style="width:100%"></div></div>
+    <label class="label" for="cfF" style="margin-top:6px;display:block">Call-out charge $, on top of the job</label><input id="cfF" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="${d.fee || ''}" style="width:100%">`;
+function readCallout() {
+  const place = $('cfP').value.trim(), travel = parseInt($('cfT2').value, 10), mins = parseInt($('cfM').value, 10), fee = parseFloat($('cfF').value || '0');
+  if (place.length < 5) { toast('Enter the address', true); return null; }
+  if (!(travel >= 0) || !(mins >= 5)) { toast('Check the minutes', true); return null; }
+  if (!(fee >= 0)) { toast('Check the call-out charge', true); return null; }
+  return { install: true, callout: true, approx: true, place, travel, mins, fee, notBefore: null, locked: false };
+}
+// where it lands: today it is fixed straight away, other days it moves with the bookings until the morning
+function placeCallout(b) {
+  const sRow = S.sessions.find(x => x.session_date === b.session_date && x.location_id === b.location_id), t = installEstimate(b, sRow);
+  return { start_min: t, details: { ...b.details, locked: b.session_date === nzToday() } };
+}
+// Reminder emails can't show a call-out address until step 53 is run, so they are marked as sent rather than give the wrong place.
+const coQuiet = () => { const n = new Date().toISOString(); return { email_day_before_at: n, email_30min_at: n, reminder_sent_at: n }; };
+async function makeCallout(b) {
+  const d = readCallout(); if (!d) return;
+  $('coGo2').disabled = true;
+  const spot = placeCallout({ ...b, details: { ...b.details, ...d }, created_at: null });
+  const { data, error } = await db.from('bookings').update({ ...spot, duration_mins: d.mins, time_locked: false, ...coQuiet() }).eq('id', b.id).eq('status', b.status).select('id');
+  if (error || !data?.length) { $('coGo2').disabled = false; return toast(error ? errMsg(error) : 'This booking has changed. Tap Refresh', true); }
+  toast(`Call-out ${spot.details.locked ? 'at' : 'about'} ${fmtTime(spot.start_min)}`); S.sel = b.id; await loadBookings(true); S.extras = preExtras(b.id); renderRun(); bumpInstalls(b.location_id);
+}
+function calloutForm(c, locId) {
+  const had = S.bookings.find(b => b.customer_id === c.id && b.location_id === locId && b.kind === 'service' && ['confirmed', 'arrived'].includes(b.status) && b.source !== 'walkin' && !isInstall(b));
+  const opts = allowedServices(eng(c), services, S.date).filter(s => !['changeover', 'removal', 'install'].includes(s.group));
+  $('abList').innerHTML = '';
+  $('abPick').innerHTML = `<div style="margin-top:10px"><b>${esc(fullName(c))}</b></div>
+    ${had ? `<div class="alert" style="background:var(--brand-soft);color:var(--ink)">Already booked here at ${fmtTime(had.start_min)} for ${esc(mainName(had))}. This moves that booking, so there is only one.</div>`
+      : `<label class="label" for="cfJ" style="margin-top:8px;display:block">Job</label><select id="cfJ" style="width:100%">${opts.map(s => `<option value="${s.id}">${esc(s.name)} · ${money(s.price)}</option>`).join('')}</select>`}
+    ${calloutFields()}
+    <button class="btn" id="coGo2" style="width:100%;margin-top:10px">Put it after the session</button>`;
+  $('coGo2').onclick = async () => {
+    if (had) return makeCallout(had);
+    const d = readCallout(); if (!d) return;
+    const v = SVC($('cfJ').value), base = { customer_id: c.id, service_id: v.id, location_id: locId, session_date: S.date, duration_mins: d.mins, kind: 'service', status: 'confirmed', source: 'manual', price_cents: Math.round(v.price * 100), time_locked: false, ...coQuiet() };
+    const spot = placeCallout({ ...base, details: d });
+    $('coGo2').disabled = true;
+    const { data, error } = await db.from('bookings').insert({ ...base, ...spot }).select().single();
+    if (error) { $('coGo2').disabled = false; return toast(errMsg(error), true); }
+    toast(`Call-out ${spot.details.locked ? 'at' : 'about'} ${fmtTime(spot.start_min)}`); S.sel = data.id; await loadBookings(true); S.extras = preExtras(data.id); renderRun(); bumpInstalls(locId);
+  };
+}
+// An install already locked for a time that now overlaps a call-out: offer to push it back.
+async function bumpInstalls(locId) {
+  const sRow = S.sessions.find(x => x.location_id === locId && x.session_date === S.date); if (!sRow) return;
+  for (const b of S.bookings.filter(x => x.location_id === locId && isInstall(x) && !isCallout(x) && x.details.locked && ['confirmed'].includes(x.status) && !x.payments.length)) {
+    const t = installEstimate({ ...b, details: { ...b.details, locked: false } }, sRow);
+    if (t <= b.start_min) continue;
+    if (!confirm(`${fullName(b.customer || {})}'s install is locked at ${fmtTime(b.start_min)}, which now overlaps the call-out.\n\nMove it to ${fmtTime(t)}? The app does not tell them.`)) continue;
+    const { error } = await db.from('bookings').update({ start_min: t }).eq('id', b.id);
+    if (error) return toast(errMsg(error), true);
+    toast(`Install moved to ${fmtTime(t)}`); await loadBookings(true); renderRun();
+  }
 }
 function installForm(c, locId) {
   const sRow = S.sessions.find(x => x.location_id === locId && x.session_date === S.date);
@@ -1312,7 +1391,7 @@ function renderSide() {
   const c = b.customer || {}, d = customerDates(eng(c), b.session_date), ev = engV(c, b.vehicle), dv = customerDates(ev, b.session_date), part = partOf(b), paid = b.payments.length > 0 && !part;
   const scrollWas = el.scrollTop;
   // the next-service box sits below the payment buttons, unless the date falls over Christmas and needs changing first
-  const ndHtml = isInstall(b) ? '' : nextDueBox(b, ev), ndUrgent = /falls over Christmas/.test(ndHtml);
+  const ndHtml = isInstall(b) && !isCallout(b) ? '' : nextDueBox(b, ev), ndUrgent = /falls over Christmas/.test(ndHtml);
   const ndDue = (/Next service due: <span[^>]*>([^<]+)/.exec(ndHtml) || [])[1];
   const gross = Math.round((b.price_cents / 100 + S.extras.reduce((a, x) => a + xPrice(x), 0)) * 100) / 100;
   const creditBal = (S.credits[b.customer_id] || 0) / 100;
@@ -1323,7 +1402,7 @@ function renderSide() {
   const flag = profileFlag(c, b);
   const fl = floating(b), sRow = S.sessions.find(x => x.session_date === b.session_date && x.location_id === b.location_id);
   const when = isInstall(b) ? (b.details.locked ? '' : '≈ ') + fmtTime(installEstimate(b, sRow)) : fl ? '≈ ' + fmtTime((sRow && estFor(sRow).get(b.id)) ?? b.start_min) : fmtTime(b.start_min);
-  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="label">${esc(LOC(b.location_id))} · ${longDate(b.session_date)} · <span class="t">${when}</span></span>${canMove(b) ? '<button class="chip" id="mvOpen" style="border-color:var(--brand);color:var(--brand);font-weight:700;flex:none">Change time</button>' : ''}</div><div id="mvBox"></div>
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="label">${esc(LOC(b.location_id))} · ${longDate(b.session_date)} · <span class="t">${when}</span></span>${canMove(b) ? '<button class="chip" id="mvOpen" style="border-color:var(--brand);color:var(--brand);font-weight:700;flex:none">Change time</button>' : ''}</div><div id="mvBox"></div>${canMove(b) && b.kind === 'service' && !isInstall(b) && b.location_id !== 'mobile' && !b.payments.length && S.sessions.some(x => x.session_date === b.session_date && x.location_id === b.location_id) ? '<div style="text-align:right"><button class="chip" id="coMake" style="margin-top:4px">Make it a call-out</button></div><div id="coMakeBox"></div>' : ''}
     <h2 style="font-size:1.5rem;cursor:pointer" id="edN" title="Open customer details">${esc(fullName(c))} <span style="font-size:1rem;color:var(--brand)">✎</span></h2>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 8px"><span><span class="empty">${esc(c.mobile || '')}</span>${b.vehicle || c.vehicle ? `<br><b>Vehicle: ${esc(vLabel(c, b.vehicle))}</b>` : ''}</span><button class="chip" id="edC">Customer details</button></div>
     ${priceReqBox(c)}
@@ -1336,7 +1415,7 @@ function renderSide() {
     ${(() => { const ph = [['zeroAlcoholLicencePhoto', 'View zero alcohol licence photo'], ['approvalPhoto', 'View NZTA approval photo']]
         .filter(([k]) => typeof b.details?.[k] === 'string' && b.details[k].includes('/'));
       return ph.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${ph.map(([k, n]) => `<button class="btn brand" data-photo="${k}">${n}</button>`).join('')}</div>` : ''; })()}
-    ${isInstall(b) ? installBox(b) : ndUrgent ? nextDueBox(b, ev) : ''}
+    ${isInstall(b) ? installBox(b) : ''}${ndUrgent ? nextDueBox(b, ev) : ''}
     ${billBox(b, paid)}
     ${fl && !b.approved_at ? `<div class="alert" style="background:var(--warn-soft);color:var(--ink)">Placeholder only — no time is held. It moves later if a service books that time.</div>
       <div class="grid2"><button class="btn brand" id="apRem">Approve removal</button><button class="btn ghost" data-st="cancelled">Decline</button></div>` : ''}
@@ -1383,6 +1462,7 @@ function renderSide() {
     ${ndHtml && !ndUrgent ? `<details class="more" id="ndFold" ${S.ndOpen ? 'open' : ''}><summary>Next service due: ${ndDue || ''}</summary>${ndHtml}</details>` : ''}`;
   el.scrollTop = scrollWas;
   if ($('mvOpen')) $('mvOpen').onclick = () => { if ($('mvBox').innerHTML) { $('mvBox').innerHTML = ''; return; } moveBooking(b); };
+  if ($('coMake')) $('coMake').onclick = () => { $('coMakeBox').innerHTML = `<div class="mv"><b>Make it a call-out</b><div class="empty">Goes straight after the session, before any installs.</div>${calloutFields()}<button class="btn" id="coGo2" style="width:100%;margin-top:10px">Put it after the session</button></div>`; $('coGo2').onclick = () => makeCallout(b); };
   if (isInstall(b)) wireInstall(b);
   if ($('moreBox')) $('moreBox').ontoggle = () => { S.moreOpen = $('moreBox').open; };
   if ($('ndFold')) $('ndFold').ontoggle = () => { S.ndOpen = $('ndFold').open; };
@@ -1711,7 +1791,7 @@ async function moveBooking(b) {
     if (error || !done?.length) { const m = error ? errMsg(error) : ''; label(); return toast(/duplicate|unique/i.test(m) ? 'Someone just took that time. Pick another' : m || 'This booking has changed since you opened it. Tap Refresh', true); }
     const when = `${longDate(date)} ${fixed ? 'at' : 'at about'} ${fmtTime(upd.start_min)}`; let note = '';
     if (tell) {
-      const l = locations.find(x => x.id === loc) || {}, what = rem ? 'interlock removal' : inst ? 'interlock install' : 'interlock booking', place = inst ? b.details.place || '' : [LOC(loc), l.address].filter(Boolean).join(', ');
+      const l = locations.find(x => x.id === loc) || {}, what = rem ? 'interlock removal' : isCallout(b) ? 'interlock call-out' : inst ? 'interlock install' : 'interlock booking', place = inst ? b.details.place || '' : [LOC(loc), l.address].filter(Boolean).join(', ');
       const body = `Hi ${c.first_name || 'there'}, your ${what} has been moved to ${when}${place ? ', ' + place : ''}.${fixed ? '' : ' The time is approximate until that morning.'} If that doesn't suit, text Matt on 027 264 6986.`;
       const q = tell === 'email' ? await db.rpc('staff_email_customer', { p_customer: c.id, p_subject: `Your ${what} has moved to ${when}`, p_body: body }) : await db.rpc('staff_text_customer', { p_customer: c.id, p_body: body });
       note = q.error ? `. They were NOT told: ${errMsg(q.error)}` : tell === 'email' ? '. Email sent' : '. Text sent';
@@ -1849,7 +1929,7 @@ async function takePayment(b, method, total, creditUse = 0) {
 // ---------- add booking (staff) ----------
 async function renderAddBooking(locId, walkin = false, install = false, preCust = null) {
   const el = $('side');
-  el.innerHTML = `<h2>${install ? 'Install after the session' : walkin ? (S.date < nzToday() ? 'Sale on an earlier day' : 'Walk-in sale') : 'Add booking'} · ${esc(LOC(locId))}</h2><div class="empty">${longDate(S.date)}${walkin ? (S.date < nzToday() ? ' · payment and GST receipt are dated this day' : ' · no booking needed, goes straight to checkout') : ''}</div>
+  el.innerHTML = `<h2>${install === 'callout' ? 'Call-out after the session' : install ? 'Install after the session' : walkin ? (S.date < nzToday() ? 'Sale on an earlier day' : 'Walk-in sale') : 'Add booking'} · ${esc(LOC(locId))}</h2><div class="empty">${longDate(S.date)}${walkin ? (S.date < nzToday() ? ' · payment and GST receipt are dated this day' : ' · no booking needed, goes straight to checkout') : ''}</div>
     <input id="abQ" placeholder="Search name or mobile" style="width:100%;margin-top:10px" autocomplete="off"><div class="list" id="abList"></div>
     <button class="btn brand" id="abContract" style="margin-top:8px">Upload client contract</button> <button class="btn brand" id="abLink" style="margin-top:8px">Send document by link</button> <button class="btn ghost" id="abNew" style="margin-top:8px">+ New customer</button><div id="abPick"></div>`;
   $('abNew').onclick = () => {
@@ -2003,6 +2083,7 @@ async function renderAddBooking(locId, walkin = false, install = false, preCust 
   };
   let t; $('abQ').oninput = () => { clearTimeout(t); t = setTimeout(search, 250); }; $('abQ').focus();
   function pick(c, selV = null) {
+    if (install === 'callout') return calloutForm(c, locId);
     if (install) return installForm(c, locId);
     if (c._veh === undefined) {
       db.from('customer_vehicles').select('*').eq('customer_id', c.id).is('removed_at', null).order('created_at')
